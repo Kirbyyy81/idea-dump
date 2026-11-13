@@ -739,7 +739,7 @@ See [the retirement rollout instructions](FINANCE_PARSER_LEARNING_ROLLOUT.md#leg
 
 ## Automatic confirmation
 
-**Retry and add if complete** in the Review queue header rechecks every pending notification and screenshot. It shows a single progress and results summary. Complete items are added after the usual duplicate checks; incomplete items, possible duplicates, and failed retries stay in the queue.
+**Retry and add if complete** in the Review queue header rechecks every pending notification and screenshot. When it finishes, a toast shows how many items were reviewed and how many were added. Complete items are added after the usual duplicate checks; incomplete items, possible duplicates, and failed retries stay in the queue.
 
 New notifications and explicit notification Retry add a transaction automatically when amount, direction, merchant or payee, and date are valid and no database duplicate is found. Category and reference are optional. Missing/conflicting values, stale patterns and possible duplicates stay in Review. Automatic entries are excluded from notification learning; manual confirmation provides learning evidence. See [notification automatic transactions](ANDROID_COMPANION.md#automatic-notification-transactions).
 
