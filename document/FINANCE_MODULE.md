@@ -1195,7 +1195,7 @@ Validation: `npm run test:finance-tags:db`, `npx vitest run tests/finance-tags.t
 
 ## Foreign currency and travel tags
 
-Add and Edit show **Foreign currency** and **Foreign amount** when a selected tag starts with `Travel -`, ignoring case. Review accepts the pair without a tag picker. Removing or renaming a tag does not erase existing foreign details. Clear both fields while visible to remove the pair.
+Add and Edit show **Foreign currency** and **Foreign amount** when a selected tag starts with `Travel -`, ignoring case. Review shows the fields when the screenshot or notification payload contains a foreign currency or amount, allowing corrections to partial extraction. Clearing both values keeps the fields visible for that review. Removing or renaming a tag does not erase existing foreign details. Clear both fields while visible to remove the pair.
 
 A newly confirmed import with a foreign pair receives the owner's newest unarchived travel tag by creation time. Archive a finished trip to stop future automatic assignments. Replay and duplicate linking preserve existing tags and foreign details. The transaction editor shows the foreign amount and effective MYR exchange rate. Ledger rows, reports, budgets, and duplicate checks use the MYR charge.
 
