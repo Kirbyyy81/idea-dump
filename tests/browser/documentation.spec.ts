@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test';
 
+test('contains malformed diagram errors and recovers after refreshing corrected source', async ({ page }) => {
+    const id = '11111111-1111-1111-1111-111111111111';
+    let brokenSource = 'graph TD; A[Unclosed label --> B';
+    await page.route(`**/api/documentation/${id}/content?*`, route => route.fulfill({ json: { data: {
+        blocks: [brokenSource, 'graph TD; C[Valid diagram] --> D[Rendered]'].map((text, index) => ({
+            id: `diagram-${index}`, type: 'code', language: 'mermaid', hasChildren: false,
+            richText: [{ text, href: null, bold: false, italic: false, underline: false, strikethrough: false, code: false }],
+        })), nextCursor: null,
+    } } }));
+    await page.goto(`/documentation/${id}`);
+    await expect(page.getByText('Diagram preview unavailable. The source is below.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Diagram', exact: true })).toBeVisible();
+    await expect(page.getByText('Syntax error in text', { exact: true })).toHaveCount(0);
+    await page.locator('.documentation-diagram').first().getByText('Diagram source', { exact: true }).click();
+    await expect(page.locator('.documentation-diagram').first().locator('pre')).toHaveText(brokenSource);
+
+    brokenSource = 'graph TD; A[Corrected label] --> B[Rendered]';
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.getByRole('img', { name: 'Diagram', exact: true })).toHaveCount(2);
+    await expect(page.getByText('Diagram preview unavailable. The source is below.', { exact: true })).toHaveCount(0);
+    await expect(page.locator('body > [id^="ddocumentation-"]')).toHaveCount(0);
+});
+
 test('loads the full outline before offscreen tables, retries locally, and searches remaining content', async ({ page }, testInfo) => {
     const id = '11111111-1111-1111-1111-111111111111';
     const table = '22222222-2222-2222-2222-222222222222';
