@@ -4,16 +4,18 @@ import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { FormDialog } from '@/components/molecules/FormDialog';
-import type { InventoryData, InventoryReceiptLine } from '@/lib/types';
+import type { InventoryData, InventoryOrderDetails, InventoryReceiptLine } from '@/lib/types';
 import { useInventoryAction, type InventorySave } from '@/lib/inventory/core/client';
-import { inventoryToday, lineTotal, money, quantityText, variantLabel } from '@/lib/inventory/core/values';
+import { findRecentVariantPurchase, inventoryDateLabel, inventoryToday, lineTotal, money, quantityText, variantLabel } from '@/lib/inventory/core/values';
 import { InventoryDate, InventoryErrorNotice } from './fields';
 import { ProductForm } from './ProductForm';
+import { PurchaseOrderFields } from './PurchaseOrderFields';
 
 interface CartLine extends InventoryReceiptLine { key: string; }
 export function ReceiveCart({ data, save, onClose, initialProductId }: { data: InventoryData; save: InventorySave; onClose: () => void; initialProductId?: string }) {
     const [kind, setKind] = useState<'purchase' | 'existing'>('purchase');
     const [purchasedOn, setPurchasedOn] = useState(inventoryToday());
+    const [order, setOrder] = useState<InventoryOrderDetails>({});
     const [productId, setProductId] = useState(initialProductId ?? '');
     const [variantId, setVariantId] = useState('');
     const [lines, setLines] = useState<CartLine[]>([]);
@@ -23,19 +25,31 @@ export function ReceiveCart({ data, save, onClose, initialProductId }: { data: I
     const variants = data.variants.filter((variant) => variant.product_id === productId);
     const selectedVariant = variants.find((variant) => variant.id === variantId) ?? variants[0];
     const selectedProduct = data.products.find((product) => product.id === productId);
+    const recentPurchase = kind === 'purchase' && selectedVariant
+        ? findRecentVariantPurchase(data.purchases, selectedVariant.id, purchasedOn)
+        : undefined;
+    const alreadyInCart = selectedVariant && lines.some((line) => line.variant_id === selectedVariant.id);
     const changeLine = (key: string, change: Partial<CartLine>) => setLines((current) => current.map((line) => line.key === key ? { ...line, ...change } : line));
     const total = lines.reduce((sum, line) => sum + (lineTotal(line.price, line.price_mode, line.quantity) ?? 0), 0);
     return <FormDialog key={createProduct ? 'product' : 'cart'} title={createProduct ? editingProduct ? 'Edit product' : 'Add product' : 'Receive stock'} onClose={onClose} busy={busy}>
         {createProduct ? <ProductForm data={data} productId={editingProduct} save={save} onSaved={(id) => { setProductId(id); setVariantId(''); setCreateProduct(false); }} onCancel={() => setCreateProduct(false)} />
-            : <form noValidate className="space-y-5" onSubmit={(event) => { event.preventDefault(); void run({ action: 'receive', payload: { kind, purchased_on: purchasedOn || null, lines: lines.map(({ key: _key, ...line }) => line) } }, onClose); }}>
+            : <form noValidate className="space-y-5" onSubmit={(event) => { event.preventDefault(); void run({ action: 'receive', payload: { kind, purchased_on: purchasedOn || null, lines: lines.map(({ key: _key, ...line }) => line), ...order } }, onClose); }}>
                 <InventoryErrorNotice error={error} />
                 <fieldset disabled={busy} className="space-y-4">
                     <div className="grid gap-4 sm:grid-cols-2"><Select label="Stock source" value={kind} options={[{ value: 'purchase', label: 'New purchase' }, { value: 'existing', label: 'Existing stock' }]} onChange={(value) => {
                         setKind(value as typeof kind); if (value === 'purchase') { setPurchasedOn(purchasedOn || inventoryToday()); setLines(lines.map((line) => ({ ...line, in_use_quantity: 0, started_on: null }))); }
                     }} /><InventoryDate label="Purchase date" value={purchasedOn} onChange={setPurchasedOn} optional={kind === 'existing'} /></div>
+                    <PurchaseOrderFields details={order} onChange={setOrder} />
                     <div className="space-y-3 rounded-md border border-border-default bg-bg-subtle p-3">
                         <Select label="Product" value={productId} options={data.products.map((product) => ({ value: product.id, label: product.name }))} onChange={(value) => { setProductId(value); setVariantId(''); }} placeholder="Select a product" />
                         {selectedProduct && <Select label="Size or pack" value={selectedVariant?.id ?? ''} options={variants.map((variant) => ({ value: variant.id, label: variantLabel(variant, selectedProduct.unit) }))} onChange={setVariantId} />}
+                        {(alreadyInCart || recentPurchase) && <div role="status" className="space-y-1 rounded-md bg-warning-bg px-3 py-2 text-sm text-text-primary">
+                            {alreadyInCart && <p>This size or pack is already in the cart.</p>}
+                            {recentPurchase && <p>
+                                Recently received on {inventoryDateLabel(recentPurchase.purchased_on)} · {recentPurchase.purchased_quantity} purchased
+                                {' · '}{recentPurchase.total_paid === null ? 'Price unknown' : `${money(recentPurchase.total_paid)} total`}
+                            </p>}
+                        </div>}
                         <div className="flex flex-wrap gap-2"><Button type="button" disabled={!selectedVariant || lines.length >= 50} onClick={() => {
                             if (!selectedVariant || !selectedProduct) return;
                             setLines([...lines, { key: crypto.randomUUID(), variant_id: selectedVariant.id, product_revision: selectedProduct.revision, quantity: 1, price_mode: 'unit', price: null, in_use_quantity: 0, started_on: null }]);

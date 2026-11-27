@@ -1630,7 +1630,12 @@ export interface InventorySnapshot {
     pack_quantity: number;
     sheets_per_item: number | null;
 }
-export interface InventoryPurchase {
+export interface InventoryOrderDetails {
+    store_name?: string | null;
+    order_reference?: string | null;
+    notes?: string | null;
+}
+export interface InventoryPurchase extends InventoryOrderDetails {
     id: string;
     receipt_id: string;
     product_id: string;
@@ -1648,7 +1653,7 @@ export interface InventoryPurchase {
     created_at: string;
     receipt_created_at: string;
 }
-export interface InventoryReceipt {
+export interface InventoryReceipt extends InventoryOrderDetails {
     id: string;
     revision: number;
     kind: InventoryPurchase['kind'];
@@ -1686,7 +1691,7 @@ export interface InventoryReceiptLine {
     in_use_quantity: number;
     started_on: string | null;
 }
-export interface InventoryReceiptInput {
+export interface InventoryReceiptInput extends InventoryOrderDetails {
     kind: 'purchase' | 'existing';
     purchased_on: string | null;
     lines: InventoryReceiptLine[];
@@ -1695,7 +1700,9 @@ export type InventoryMutation = (
     | { action: 'save_product'; payload: InventoryProductInput }
     | { action: 'delete_product'; payload: { id: string; revision: number } }
     | { action: 'receive'; payload: InventoryReceiptInput }
-    | { action: 'edit_purchase'; payload: { finance_transaction_id?: string; receipt_id: string; revision: number; kind: InventoryPurchase['kind']; purchased_on: string | null; lines: { purchase_id: string; quantity: number; total_paid: number | null }[] } }
+    | { action: 'edit_purchase'; payload: InventoryOrderDetails & { finance_transaction_id?: string; receipt_id: string; revision: number; kind: InventoryPurchase['kind']; purchased_on: string | null; lines: { purchase_id: string; quantity: number; total_paid: number | null }[] } }
+    | { action: 'delete_purchase'; payload: { receipt_id: string; revision: number } }
+    | { action: 'merge_purchases'; payload: { receipt_id: string; revision: number; source_receipt_id: string; source_revision: number } }
     | { action: 'start'; payload: { purchase_id: string; started_on: string } }
     | { action: 'finish' | 'edit_usage'; payload: { usage_id: string; revision: number; started_on: string | null; finished_on: string | null } }
     | { action: 'link_finance'; payload: { receipt_id: string; finance_transaction_id: string | null } }

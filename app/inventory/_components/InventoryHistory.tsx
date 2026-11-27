@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { ActionMenu } from '@/components/molecules/ActionMenu';
 import { Button } from '@/components/atoms/Button';
 import type { InventoryData, InventoryPurchase, InventoryReceipt } from '@/lib/types';
-import { inventoryReceipts, money, quantityText } from '@/lib/inventory/core/values';
+import { inventoryDateLabel, inventoryReceipts, money, quantityText } from '@/lib/inventory/core/values';
 import type { StockActionChoice } from './StockAction';
 
 export function UsageHistory({ data, productId, onAction }: { data: InventoryData; productId?: string; onAction: (choice: StockActionChoice) => void }) {
@@ -22,7 +22,15 @@ export function UsageHistory({ data, productId, onAction }: { data: InventoryDat
         })}
     </div>;
 }
-export function PurchaseHistory({ data, productId, canLinkFinance, onLink, onEdit }: { data: InventoryData; productId?: string; canLinkFinance: boolean; onLink: (purchase: InventoryReceipt) => void; onEdit: (purchase: InventoryReceipt) => void }) {
+export function PurchaseHistory({ data, productId, canLinkFinance, onLink, onEdit, onMerge, onDelete }: {
+    data: InventoryData;
+    productId?: string;
+    canLinkFinance: boolean;
+    onLink: (purchase: InventoryReceipt) => void;
+    onEdit: (purchase: InventoryReceipt) => void;
+    onMerge: (purchase: InventoryReceipt) => void;
+    onDelete: (purchase: InventoryReceipt) => void;
+}) {
     const itemsByReceipt = new Map<string, InventoryPurchase[]>();
     for (const item of data.purchases) {
         const items = itemsByReceipt.get(item.receipt_id);
@@ -40,26 +48,26 @@ export function PurchaseHistory({ data, productId, canLinkFinance, onLink, onEdi
     return <div className="space-y-2">
         {receipts.map(({ purchase, items, visibleItems }) => (
             <PurchaseHistoryRow key={`${productId ?? 'all'}:${purchase.id}`} purchase={purchase} items={items} visibleItems={visibleItems}
-                onEdit={() => onEdit(purchase)} onLink={canLinkFinance ? () => onLink(purchase) : undefined} />
+                onEdit={() => onEdit(purchase)} onLink={canLinkFinance ? () => onLink(purchase) : undefined}
+                onMerge={() => onMerge(purchase)} onDelete={() => onDelete(purchase)} />
         ))}
     </div>;
 }
 
-const purchaseDate = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
-});
-
-function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink }: {
+function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onMerge, onDelete }: {
     purchase: InventoryReceipt;
     items: InventoryPurchase[];
     visibleItems: InventoryPurchase[];
     onEdit: () => void;
     onLink?: () => void;
+    onMerge: () => void;
+    onDelete: () => void;
 }) {
     const [expanded, setExpanded] = useState(false);
     const itemsId = useId();
     const title = purchase.kind === 'existing' ? 'Existing stock' : 'Purchase';
-    const date = purchase.purchased_on ? purchaseDate.format(new Date(`${purchase.purchased_on}T00:00:00Z`)) : 'Date unknown';
+    const date = inventoryDateLabel(purchase.purchased_on);
+    const order = [purchase.store_name, purchase.order_reference].filter(Boolean).join(' · ');
     const knownPrices = items.flatMap((item) => item.total_paid === null ? [] : [item.total_paid]);
     const total = knownPrices.reduce((sum, price) => sum + price, 0);
     const lineCount = visibleItems.length === items.length
@@ -82,6 +90,7 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink }: {
                     <ChevronDown size={16} aria-hidden="true" className={`shrink-0 ${expanded ? 'rotate-180' : ''}`} />
                     <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">{title} · {date}</span>
+                        {order && <span className="block break-words text-xs font-medium">{order}</span>}
                         <span className="block text-xs font-normal text-text-secondary">{lineCount}</span>
                     </span>
                     <span className="text-right">
@@ -95,9 +104,12 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink }: {
             <ActionMenu portal label="Purchase actions" items={[
                 { label: 'Edit purchase', onSelect: onEdit },
                 ...(onLink ? [{ label: purchase.finance_transaction_id ? 'Change Finance link' : 'Link Finance expense', onSelect: onLink }] : []),
+                { label: 'Merge purchases', onSelect: onMerge },
+                { label: 'Delete purchase', onSelect: onDelete },
             ]} />
         </div>
         <div id={itemsId} hidden={!expanded}>
+            {expanded && purchase.notes && <p className="whitespace-pre-wrap break-words border-t border-border-subtle px-3 py-2 text-sm text-text-secondary">{purchase.notes}</p>}
             {expanded && <ul className="divide-y divide-border-subtle border-t border-border-subtle px-3">
                 {visibleItems.map((item) => <li key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
                     <div className="min-w-0">

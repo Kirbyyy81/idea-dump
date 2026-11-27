@@ -1,4 +1,4 @@
-import type { InventoryMutation, InventoryProductInput, InventoryReceiptInput, InventoryVariantInput } from '@/lib/types';
+import type { InventoryMutation, InventoryOrderDetails, InventoryProductInput, InventoryReceiptInput, InventoryVariantInput } from '@/lib/types';
 import { normalizeDate } from '@/shared/date';
 import { inventoryToday, lineTotal } from './values';
 
@@ -31,6 +31,17 @@ function date(value: unknown, label: string, nullable = false): string | null {
 function choice<T extends string>(value: unknown, choices: readonly T[], label: string): T {
     if (typeof value !== 'string' || !choices.includes(value as T)) throw new InventoryError(`Select a valid ${label}.`);
     return value as T;
+}
+function orderDetails(payload: Record<string, unknown>): InventoryOrderDetails {
+    const details: InventoryOrderDetails = {};
+    for (const [field, label, max] of [
+        ['store_name', 'Store name', 120], ['order_reference', 'Order reference', 120], ['notes', 'Notes', 1000],
+    ] as const) {
+        if (!(field in payload)) continue;
+        const value = payload[field];
+        details[field] = value === null || (typeof value === 'string' && !value.trim()) ? null : text(value, label, max);
+    }
+    return details;
 }
 export function parseInventoryMutation(input: unknown): InventoryMutation {
     const body = object(input); const p = object(body.payload);
@@ -70,7 +81,7 @@ export function parseInventoryMutation(input: unknown): InventoryMutation {
                 if ((!in_use_quantity && started_on) || (started_on && purchased_on && started_on < purchased_on)) throw new InventoryError('Check the purchase and usage start dates.');
                 return { variant_id: uuid(line.variant_id), product_revision: number(line.product_revision, 'product revision', 1, 2147483646), quantity, price_mode, price, in_use_quantity, started_on };
             });
-            return { action: 'receive', payload: { kind, purchased_on, lines } };
+            return { action: 'receive', payload: { kind, purchased_on, lines, ...orderDetails(p) } };
         }
         case 'edit_purchase': {
             const kind = choice(p.kind, ['purchase', 'existing'], 'stock source');
@@ -82,7 +93,18 @@ export function parseInventoryMutation(input: unknown): InventoryMutation {
                     total_paid: line.total_paid === null && kind === 'existing' ? null : number(line.total_paid, 'line total', 0, 1000000, 2) };
             });
             if (new Set(lines.map((line) => line.purchase_id)).size !== lines.length) throw new InventoryError('Each purchase item must appear once.');
-            return { action: 'edit_purchase', payload: { ...('finance_transaction_id' in p ? { finance_transaction_id: uuid(p.finance_transaction_id) } : {}), receipt_id: uuid(p.receipt_id), revision: number(p.revision, 'purchase revision', 1, 2147483646), kind, purchased_on, lines } };
+            return { action: 'edit_purchase', payload: { ...('finance_transaction_id' in p ? { finance_transaction_id: uuid(p.finance_transaction_id) } : {}), receipt_id: uuid(p.receipt_id), revision: number(p.revision, 'purchase revision', 1, 2147483646), kind, purchased_on, lines, ...orderDetails(p) } };
+        }
+        case 'delete_purchase':
+            return { action: 'delete_purchase', payload: { receipt_id: uuid(p.receipt_id), revision: number(p.revision, 'purchase revision', 1, 2147483647) } };
+        case 'merge_purchases': {
+            const receipt_id = uuid(p.receipt_id);
+            const source_receipt_id = uuid(p.source_receipt_id);
+            if (receipt_id.toLowerCase() === source_receipt_id.toLowerCase()) throw new InventoryError('Choose two different purchases.');
+            return { action: 'merge_purchases', payload: {
+                receipt_id, source_receipt_id, revision: number(p.revision, 'purchase revision', 1, 2147483646),
+                source_revision: number(p.source_revision, 'purchase revision', 1, 2147483646),
+            } };
         }
         case 'start':
             return { action: 'start', payload: { purchase_id: uuid(p.purchase_id), started_on: date(p.started_on, 'Start date')! } };

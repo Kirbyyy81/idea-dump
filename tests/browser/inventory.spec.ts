@@ -44,6 +44,8 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
                     purchased_quantity: line.quantity, original_units: line.quantity * variant.pack_quantity,
                     unopened_units: line.quantity * variant.pack_quantity - line.in_use_quantity,
                     total_paid: line.price === null ? null : line.price * (line.price_mode === 'unit' ? line.quantity : 1),
+                    store_name: command.payload.store_name ?? null, order_reference: command.payload.order_reference ?? null,
+                    notes: command.payload.notes ?? null,
                     snapshot: { product_name: product.name, variant_label: variant.label, unit: product.unit, item_label: product.item_label,
                         size: variant.size, pack_quantity: variant.pack_quantity, sheets_per_item: variant.sheets_per_item },
                 });
@@ -64,12 +66,31 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
             for (const item of items) {
                 Object.assign(item, { kind: command.payload.kind, purchased_on: command.payload.purchased_on, revision: item.revision + 1 });
                 if (command.payload.finance_transaction_id !== undefined) item.finance_transaction_id = command.payload.finance_transaction_id;
+                for (const field of ['store_name', 'order_reference', 'notes'] as const) {
+                    const value = command.payload[field];
+                    if (value !== undefined) item[field] = value?.trim() || null;
+                }
             }
             for (const line of command.payload.lines) {
                 const item = items.find((item) => item.id === line.purchase_id)!;
                 const units = line.quantity * item.snapshot.pack_quantity;
                 Object.assign(item, { purchased_quantity: line.quantity, original_units: units, unopened_units: item.unopened_units + units - item.original_units, total_paid: line.total_paid });
             }
+        } else if (command.action === 'merge_purchases') {
+            const { receipt_id, source_receipt_id, revision } = command.payload;
+            const target = data.purchases.find(item => item.receipt_id === receipt_id)!;
+            const source = data.purchases.find(item => item.receipt_id === source_receipt_id)!;
+            const details = {
+                receipt_id, receipt_created_at: target.receipt_created_at, revision: revision + 1,
+                store_name: target.store_name ?? source.store_name, order_reference: target.order_reference ?? source.order_reference,
+                notes: target.notes ?? source.notes, finance_transaction_id: target.finance_transaction_id ?? source.finance_transaction_id,
+            };
+            data.purchases.filter(item => item.receipt_id === receipt_id || item.receipt_id === source_receipt_id)
+                .forEach(item => Object.assign(item, details));
+            resultId = receipt_id;
+        } else if (command.action === 'delete_purchase') {
+            resultId = command.payload.receipt_id;
+            data.purchases = data.purchases.filter(item => item.receipt_id !== resultId);
         } else if (command.action === 'link_finance') {
             data.purchases.filter((item) => item.receipt_id === command.payload.receipt_id).forEach((item) => {
                 item.finance_transaction_id = command.payload.finance_transaction_id; item.revision += 1;
@@ -232,6 +253,71 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     await page.keyboard.press('Escape');
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
     expect(commands).toEqual([]);
+});
+
+test('records order details and permits a freebie despite a recent variant match', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-10-02T12:00:00+08:00'));
+    const { commands } = await setup(page);
+    await page.getByRole('link', { name: 'Purchases', exact: true }).click();
+    await page.getByRole('button', { name: 'Add stock', exact: true }).click();
+    const receiptForm = page.getByRole('dialog', { name: 'Receive stock', exact: true });
+    await receiptForm.getByText('Order details', { exact: true }).click();
+    await receiptForm.getByLabel('Store name').fill('Shopee');
+    await receiptForm.getByLabel('Order reference').fill('SP-001');
+    await receiptForm.getByLabel('Notes').fill('Included a free sample.');
+    await choose(page, 'Product', 'Dove Shampoo', true);
+    await expect(receiptForm.getByRole('status')).toContainText(/Recently received on 1 Oct 2026 · 3 purchased · RM\s*54\.00/);
+    await receiptForm.getByRole('button', { name: 'Add to cart', exact: true }).click();
+    await expect(receiptForm.getByRole('status')).toContainText('already in the cart');
+    await receiptForm.getByLabel('Price (RM)').fill('0');
+    await receiptForm.getByRole('button', { name: 'Add to shelf', exact: true }).click();
+    const receipt = page.getByRole('button', { name: /^Purchase · 2 Oct 2026/ });
+    await expect(receipt).toContainText('Shopee · SP-001');
+    await receipt.click();
+    await expect(page.getByText('Included a free sample.', { exact: true })).toBeVisible();
+    expect(commands[0]).toMatchObject({ action: 'receive', payload: {
+        store_name: 'Shopee', order_reference: 'SP-001', notes: 'Included a free sample.', lines: [{ price: 0 }],
+    } });
+
+    await receipt.dblclick();
+    const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
+    await editor.getByText('Order details', { exact: true }).click();
+    await expect(editor.getByLabel('Order reference')).toHaveValue('SP-001');
+    await editor.getByLabel('Order reference').fill('SP-002');
+    await editor.getByRole('button', { name: 'Save purchase', exact: true }).click();
+    await expect(receipt).toContainText('Shopee · SP-002');
+
+    await receipt.locator('..').locator('..').getByRole('button', { name: 'Purchase actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete purchase' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete purchase', exact: true }).click();
+    await expect(receipt).toHaveCount(0);
+    expect(commands.map(command => command.action)).toEqual(['receive', 'edit_purchase', 'delete_purchase']);
+});
+
+test('merges split receipts and prevents deletion after stock has been used', async ({ page }) => {
+    const fixture = structuredClone(inventoryFixture);
+    const freebie = fixture.purchases.find(item => item.id === id.oldBatch)!;
+    Object.assign(freebie, { purchased_on: '2026-10-01', unopened_units: 1, total_paid: 0, notes: 'Free sample' });
+    fixture.usages = fixture.usages.filter(usage => usage.purchase_id !== freebie.id);
+    const { commands } = await setup(page, fixture);
+    await page.getByRole('link', { name: 'Purchases', exact: true }).click();
+    const menus = page.getByRole('button', { name: 'Purchase actions', exact: true });
+    await expect(menus).toHaveCount(2);
+    await menus.first().click();
+    await page.getByRole('menuitem', { name: 'Merge purchases', exact: true }).click();
+    const merge = page.getByRole('dialog', { name: 'Merge purchases' });
+    await merge.getByRole('combobox', { name: 'Purchase to merge into this receipt' }).click();
+    await page.getByRole('option', { name: /1 line.*RM\s*0\.00/ }).click();
+    await expect(merge.getByText('4 lines in the merged receipt.')).toBeVisible();
+    await merge.getByRole('button', { name: 'Merge purchases', exact: true }).click();
+    await expect(menus).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ })).toContainText(/4 lines.*RM\s*94\.00/);
+    await menus.first().click();
+    await page.getByRole('menuitem', { name: 'Delete purchase', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Cannot delete purchase' })).toContainText('stock that has already been used');
+    expect(commands).toEqual([{ action: 'merge_purchases', payload: {
+        receipt_id: id.purchase, source_receipt_id: id.oldPurchase, revision: 1, source_revision: 1,
+    } }]);
 });
 
 test('edits size variants while retaining historical quantities', async ({ page }) => {
