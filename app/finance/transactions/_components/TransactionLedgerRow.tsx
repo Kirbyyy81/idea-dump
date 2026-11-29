@@ -3,9 +3,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { DeleteDoodleIcon, EditDoodleIcon, MoreDoodleIcon } from '@/components/atoms/DoodleIcons';
+import { DeleteDoodleIcon, EditDoodleIcon, MoreDoodleIcon, SplitDoodleIcon } from '@/components/atoms/DoodleIcons';
 import type { FinanceTransactionView } from '@/lib/types';
-import { formatFinanceForeignDetails } from '@/lib/finance/transactions/foreignCurrency';
+import { financeSplitHref } from '@/lib/finance/transactions/splitValues';
 import { formatCurrency } from '@/lib/utils';
 import { FinanceTransactionRow } from '../../_components/FinanceTransactionRow';
 
@@ -23,7 +23,9 @@ export function TransactionLedgerRow({
     onDelete,
 }: TransactionLedgerRowProps) {
     const router = useRouter();
-    const editHref = `/finance/transactions/edit?id=${encodeURIComponent(transaction.id)}`;
+    const splitPaymentId = transaction.split_payment_id;
+    const splitHref = financeSplitHref(splitPaymentId ?? transaction.id);
+    const editHref = `/finance/transactions/edit?id=${encodeURIComponent(splitPaymentId ?? transaction.id)}`;
     const [isPopoverOpen, setIsPopoverOpen] = useState(false);
     const popoverId = useId();
     const containerRef = useRef<HTMLSpanElement>(null);
@@ -74,8 +76,9 @@ export function TransactionLedgerRow({
                 merchant={transaction.merchant}
                 sourceName={transaction.finance_source?.name}
                 categoryName={transaction.category?.name ?? null}
+                transferLabel={transaction.transfer_id ? transaction.transfer
+                    ? `Internal transfer · ${transaction.transfer.outgoing_source.name} → ${transaction.transfer.incoming_source.name}` : 'Internal transfer' : null}
                 direction={transaction.direction}
-                foreignDetails={formatFinanceForeignDetails(transaction.amount, transaction)}
                 formattedAmount={formatCurrency(transaction.amount, transaction.currency || 'MYR')}
                 actions={
                     <span ref={containerRef} className="relative">
@@ -105,8 +108,18 @@ export function TransactionLedgerRow({
                                     <EditDoodleIcon size={16} />
                                     Edit
                                 </Link>
-                                <button
+                                {!splitPaymentId && !transaction.transfer_id && (
+                                    <Link href={splitHref}
+                                        className="flex min-h-10 w-full items-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 text-left text-sm font-semibold text-text-secondary hover:bg-bg-hover focus-visible:bg-bg-hover focus-visible:text-text-primary focus-visible:outline-none"
+                                        onClick={() => closeMenu(false)}>
+                                        <SplitDoodleIcon size={16} />
+                                        Split transaction
+                                    </Link>
+                                )}
+                                {!splitPaymentId && <button
                                     type="button"
+                                    disabled={Boolean(transaction.transfer_id)}
+                                    title={transaction.transfer_id ? 'Unlink the internal transfer before deleting this entry' : undefined}
                                     className="flex min-h-10 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm font-semibold text-error hover:bg-error-bg focus-visible:bg-error-bg focus-visible:outline-none"
                                     onClick={() => {
                                         closeMenu(true);
@@ -115,7 +128,7 @@ export function TransactionLedgerRow({
                                 >
                                     <DeleteDoodleIcon size={16} />
                                     Delete
-                                </button>
+                                </button>}
                             </span>
                         )}
                     </span>

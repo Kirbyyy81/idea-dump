@@ -1,10 +1,13 @@
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { FinanceCategory, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
+import { FinanceCategory, FinanceSplitAllocation, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
+
+const FINANCE_TRANSFER_SELECT = 'transfer_id, transfer:finance_internal_transfers!finance_transactions_transfer_fkey(id,created_at,outgoing_transaction_id,incoming_transaction_id,outgoing_source:dim_finance_sources!finance_internal_transfers_outgoing_source_fkey(id,name),incoming_source:dim_finance_sources!finance_internal_transfers_incoming_source_fkey(id,name))';
 
 export const FINANCE_TRANSACTION_VIEW_SELECT = [
     'id, source_id, category_id, direction, amount, currency, foreign_amount::text, foreign_currency, merchant, payee_id',
     'reference_number, transaction_date, notes, created_at',
+    FINANCE_TRANSFER_SELECT,
     'finance_source:dim_finance_sources(id,name)',
     'tag_links:finance_transaction_tags(tag:dim_finance_tags(id,name,is_archived))',
     'category:dim_finance_categories(id,name,is_archived)',
@@ -13,20 +16,16 @@ export const FINANCE_TRANSACTION_VIEW_SELECT = [
 const FINANCE_TRANSACTION_REPLAY_SELECT = [
     'id, source_id, category_id, direction, amount, currency, foreign_amount::text, foreign_currency, merchant, payee_id',
     'reference_number, transaction_date, notes, source, status, created_at',
+    FINANCE_TRANSFER_SELECT,
     'finance_source:dim_finance_sources(id,name)',
     'tag_links:finance_transaction_tags(tag:dim_finance_tags(id,name,is_archived))',
     'category:dim_finance_categories(id,name,is_archived)',
     'finance_payee:dim_finance_payees(id,name)',
 ].join(', ');
 const FINANCE_TRANSACTION_INTERNAL_SELECT =
-    'id, source_id, category_id, direction, amount, currency, foreign_amount::text, foreign_currency, merchant, payee_id, reference_number, transaction_date, notes, source, status';
-const FINANCE_DASHBOARD_RECENT_SELECT = [
-    'id, direction, amount, merchant, transaction_date',
-    'tag_links:finance_transaction_tags(tag:dim_finance_tags(id,name,is_archived))',
-    'category:dim_finance_categories(name)',
-    'finance_source:dim_finance_sources(name)',
-    'finance_payee:dim_finance_payees(name)',
-].join(', ');
+    'id, source_id, category_id, direction, amount, currency, foreign_amount::text, foreign_currency, merchant, payee_id, reference_number, transaction_date, notes, source, status, is_split';
+const FINANCE_LEDGER_SELECT = 'id, source_id, category_id, direction, amount, currency, foreign_amount::text, foreign_currency, merchant, payee_id, reference_number, transaction_date, notes, created_at, transfer_id, transfer, finance_source, tags, category, finance_payee, split_payment_id';
+const FINANCE_DASHBOARD_RECENT_SELECT = 'id, direction, amount, merchant, transaction_date, transfer_id, transfer, tags, category, finance_source, finance_payee, split_payment_id';
 export const FINANCE_REVIEW_DUPLICATE_SELECT = [
     'id, source_id, category_id, direction, amount, currency, merchant, transaction_date, reference_number, notes, updated_at',
     'category:dim_finance_categories(name)',
@@ -334,6 +333,12 @@ export async function deleteFinanceRule(userId: string, ruleId: string) {
         .eq('user_id', userId);
 }
 
+function financeLedgerQuery(admin: ReturnType<typeof createAdminClient>, userId: string, tags: FinanceTagFilter) {
+    return tags.tagIds?.length
+        ? admin.rpc('finance_tagged_ledger_entries', { p_user_id: userId, p_tag_ids: tags.tagIds, p_mode: tags.tagMode || 'include' })
+        : admin.from('finance_ledger_entries');
+}
+
 export async function listFinanceTransactions(
     userId: string,
     options: FinanceTagFilter & {
@@ -344,7 +349,7 @@ export async function listFinanceTransactions(
         date: string | null;
         dateFrom: string | null;
         dateTo: string | null;
-        direction: FinanceTransaction['direction'] | null;
+        direction: FinanceTransaction['direction'] | 'transfer' | null;
         uncategorised: boolean;
         pageSize: number;
     }
@@ -363,8 +368,8 @@ export async function listFinanceTransactions(
         matchingPayeeIds = (data || []).map((payee) => payee.id);
     }
     for (let from = 0; ; from += options.pageSize) {
-        let query = (options.tagIds?.length ? admin.rpc('finance_tagged_transactions', { p_user_id: userId, p_tag_ids: options.tagIds, p_mode: options.tagMode || 'include' }) : admin.from('finance_transactions'))
-            .select(FINANCE_TRANSACTION_VIEW_SELECT)
+        let query = financeLedgerQuery(admin, userId, options)
+            .select(FINANCE_LEDGER_SELECT)
             .eq('user_id', userId)
             .eq('status', options.status)
             .order('transaction_date', { ascending: false })
@@ -379,7 +384,8 @@ export async function listFinanceTransactions(
             if (options.dateFrom) query = query.gte('transaction_date', options.dateFrom);
             if (options.dateTo) query = query.lte('transaction_date', options.dateTo);
         }
-        if (options.direction) query = query.eq('direction', options.direction);
+        if (options.direction === 'transfer') query = query.not('transfer_id', 'is', null);
+        else if (options.direction) query = query.eq('direction', options.direction).is('transfer_id', null);
         if (options.query) {
             const filters = [
                 `merchant.ilike.%${options.query}%`,
@@ -429,8 +435,10 @@ export async function findFinanceTransaction(userId: string, transactionId: stri
 export async function updateFinanceTransaction(
     userId: string,
     transactionId: string,
-    input: Record<string, unknown>
+    input: Record<string, unknown>,
+    split?: { version: string; parts: FinanceSplitAllocation[] }
 ) {
+    if (split) return createAdminClient().rpc('finance_update_split_transaction', { p_user_id: userId, p_payment_id: transactionId, p_version: split.version, p_input: input, p_parts: split.parts });
     if (input.p_tag_ids !== undefined || input.p_foreign_amount !== undefined) return createAdminClient().rpc('finance_save_tagged_transaction', { p_user_id: userId, p_transaction_id: transactionId, p_input: input });
     return createAdminClient().rpc('finance_update_transaction_v3', {
         p_user_id: userId,
@@ -471,8 +479,9 @@ export async function listFinanceDashboardMonthTransactions(
     const rows: unknown[] = [];
     const admin = createAdminClient();
     for (let from = 0; ; from += pageSize) {
-        const { data, error } = await (tags.tagIds?.length ? admin.rpc('finance_tagged_transactions', { p_user_id: userId, p_tag_ids: tags.tagIds, p_mode: tags.tagMode || 'include' }) : admin.from('finance_transactions'))
-            .select('amount, direction, transaction_date, category_id, category:dim_finance_categories(name)')
+        const { data, error } = await financeLedgerQuery(admin, userId, tags)
+            .select('amount, direction, transaction_date, category_id, transfer_id, category')
+            .is('transfer_id', null)
             .eq('user_id', userId)
             .eq('status', 'confirmed')
             .gte('transaction_date', monthStart)
@@ -495,7 +504,7 @@ export async function listFinanceDashboardRecentTransactions(
     tags: FinanceTagFilter = {}
 ) {
     const admin = createAdminClient();
-    const query = (tags.tagIds?.length ? admin.rpc('finance_tagged_transactions', { p_user_id: userId, p_tag_ids: tags.tagIds, p_mode: tags.tagMode || 'include' }) : admin.from('finance_transactions'))
+    const query = financeLedgerQuery(admin, userId, tags)
         .select(FINANCE_DASHBOARD_RECENT_SELECT)
         .eq('user_id', userId)
         .eq('status', 'confirmed')
@@ -503,6 +512,7 @@ export async function listFinanceDashboardRecentTransactions(
         .lt('transaction_date', nextMonthStart)
         .order('transaction_date', { ascending: false })
         .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
         .limit(6);
     if (selectedDate) query.eq('transaction_date', selectedDate);
     return query;
@@ -708,7 +718,7 @@ export async function listFinanceDuplicateCandidates(input: {
     referenceKey: string;
 }) {
     const admin = createAdminClient();
-    const select = 'id, intake_item_id, amount, currency, merchant, reference_number, transaction_date, source_id';
+    const select = 'id, intake_item_id, amount, currency, merchant, reference_number, transaction_date, source_id, direction';
     const fieldQuery = input.amount !== null && input.transactionDate
         ? admin
             .from('finance_transactions')
@@ -755,11 +765,24 @@ export async function listFinanceDuplicateCandidates(input: {
 }
 
 export async function listFinanceNotificationPatterns(userId: string, sourceId: string) {
-    return createAdminClient().rpc('finance_notification_patterns_for_user_v1', { p_user_id: userId, p_source_id: sourceId });
+    return createAdminClient().rpc('finance_notification_patterns_for_user_v2', { p_user_id: userId, p_source_id: sourceId });
 }
 
 export async function updateFinanceNotificationPatternStatus(userId: string, sourceId: string, id: string, active: boolean, revision: number) {
     return createAdminClient().rpc('finance_set_notification_pattern_v1', {
         p_user_id:userId,p_source_id:sourceId,p_pattern_id:id,p_is_active:active,p_expected_revision:revision,
+    });
+}
+
+export async function saveFinanceNotificationIgnoreRule(userId: string, rule: import('@/lib/types').FinanceNotificationIgnoreRuleInput) {
+    return createAdminClient().rpc('finance_save_notification_ignore_rule_v1', {
+        p_user_id: userId, p_source_id: rule.source_id, p_id: rule.id, p_revision: rule.revision,
+        p_name: rule.name, p_prefix: rule.prefix, p_source_package: rule.source_package, p_is_active: rule.is_active,
+    });
+}
+export async function saveFinanceNotificationPattern(userId: string, rule: import('@/lib/types').FinanceNotificationPatternEditInput) {
+    return createAdminClient().rpc('finance_save_notification_pattern_v1', {
+        p_user_id:userId,p_source_id:rule.source_id,p_id:rule.id,p_revision:rule.revision,
+        p_name:rule.name,p_definition:rule.definition,p_is_active:rule.is_active,
     });
 }

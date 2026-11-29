@@ -460,6 +460,51 @@ export const filmTypes: FilmType[] = ['NEGATIVE', 'REVERSAL', 'BW_NEGATIVE'];
 export const filmProcessTypes: FilmProcessType[] = ['C41', 'E6', 'BW', 'ECN2'];
 
 export type FinanceTransactionDirection = 'expense' | 'income';
+export interface FinanceInternalTransfer {
+    id: string;
+    created_at: string;
+    outgoing_transaction_id: string;
+    incoming_transaction_id: string;
+    outgoing_source: FinanceReferenceOption;
+    incoming_source: FinanceReferenceOption;
+}
+
+export interface FinanceTransferMetadata {
+    transfer_id?: string | null;
+    transfer?: FinanceInternalTransfer | null;
+}
+
+export interface FinanceTransferEntry {
+    kind: 'transaction' | 'candidate';
+    id: string;
+    version: string;
+    transaction_id: string | null;
+    transfer_id: string | null;
+    source_id: string;
+    source_name?: string;
+    direction: FinanceTransactionDirection;
+    amount: number;
+    currency: FinanceCurrency;
+    transaction_date: string;
+    party_name: string | null;
+    party_kind: 'payee' | 'merchant';
+}
+
+export interface FinanceTransferOptions {
+    entry: FinanceTransferEntry;
+    options: FinanceTransferEntry[];
+}
+
+export interface FinanceInternalTransferRule {
+    id: string;
+    updated_at: string;
+    outgoing_source_name: string;
+    incoming_source_name: string;
+    outgoing_party_name: string;
+    incoming_party_name: string;
+    is_active: boolean;
+}
+
 export type FinanceEntryMode = 'manual' | 'screenshot';
 export type FinanceTransactionSource = 'manual' | 'screenshot' | 'notification';
 export type FinanceTransactionStatus = 'confirmed' | 'review' | 'duplicate' | 'rejected';
@@ -539,7 +584,9 @@ export interface FinanceForeignDetails {
     foreign_currency?: string | null;
 }
 
-export interface FinanceTransaction extends FinanceForeignDetails {
+export interface FinanceTransaction extends FinanceForeignDetails, FinanceTransferMetadata {
+    is_split?: boolean;
+    split_payment_id?: string;
     tags?: FinanceTag[];
     tag_links?: Array<{ tag: FinanceTag | null }>;
     id: string;
@@ -565,7 +612,8 @@ export interface FinanceTransaction extends FinanceForeignDetails {
     finance_payee?: FinancePayee | null;
 }
 
-export interface FinanceTransactionView extends FinanceForeignDetails {
+export interface FinanceTransactionView extends FinanceForeignDetails, FinanceTransferMetadata {
+    split_payment_id?: string;
     tags?: FinanceTag[];
     id: string;
     source_id: string;
@@ -584,7 +632,8 @@ export interface FinanceTransactionView extends FinanceForeignDetails {
     finance_payee?: FinanceReferenceOption | null;
 }
 
-export interface FinanceDashboardRecentTransaction {
+export interface FinanceDashboardRecentTransaction extends FinanceTransferMetadata {
+    split_payment_id?: string;
     tags?: FinanceTag[];
     category?: Pick<FinanceReferenceOption, 'name'> | null;
     id: string;
@@ -594,6 +643,35 @@ export interface FinanceDashboardRecentTransaction {
     transaction_date: string;
     finance_source?: Pick<FinanceReferenceOption, 'name'> | null;
     finance_payee?: Pick<FinanceReferenceOption, 'name'> | null;
+}
+
+export interface FinanceSplitAllocation {
+    amount: string;
+    category_id: string | null;
+    notes: string | null;
+    tag_ids: string[];
+}
+
+export interface FinanceTransactionSplit {
+    version: string;
+    payment: Pick<FinanceTransaction, 'id' | 'currency' | 'direction' | 'transaction_date' | 'reference_number' | 'foreign_currency' | 'foreign_amount' | 'transfer_id'> & {
+        amount: string;
+        party: string | null;
+        source_name: string | null;
+        category: FinanceCategoryDetail | null;
+        notes: string | null;
+        tags: FinanceTag[];
+    };
+    parts: Array<Omit<FinanceSplitAllocation, 'tag_ids' | 'category_id'> & {
+        id: string;
+        category: FinanceCategoryDetail | null;
+        tags: FinanceTag[];
+    }>;
+}
+
+export interface FinanceSplitTransactionEdit {
+    transaction: FinanceTransaction;
+    split: FinanceTransactionSplit;
 }
 
 export interface FinanceDashboardSummary {
@@ -619,11 +697,18 @@ export type FinanceBudgetCycleType = 'weekly' | 'monthly' | 'custom' | 'one_time
 export type FinanceBudgetState = 'active' | 'scheduled' | 'archived';
 export type FinanceBudgetStatus = FinanceBudgetState | 'over_budget' | 'limit_reached' | 'needs_attention' | 'on_track';
 export type FinanceBudgetMoney = string;
+export type FinanceBudgetFilterDimension = 'source' | 'category' | 'tag';
+export interface FinanceBudgetFilterGroup {
+    dimensions: [FinanceBudgetFilterDimension, FinanceBudgetFilterDimension];
+    logic: 'and' | 'or';
+}
 export interface FinanceBudgetFilters {
     filter_logic: 'and' | 'or';
+    filter_group?: FinanceBudgetFilterGroup | null;
     source_ids: string[];
     category_ids: string[];
     tag_ids?: string[];
+    excluded_tag_ids?: string[];
     include_uncategorised: boolean;
 }
 export interface FinanceBudgetConfiguration extends FinanceBudgetFilters {
@@ -645,6 +730,7 @@ export interface FinanceBudgetSettings extends FinanceBudgetConfiguration {
     sources: FinanceBudgetSelection[];
     categories: FinanceBudgetSelection[];
     tags?: FinanceBudgetSelection[];
+    excluded_tags?: FinanceBudgetSelection[];
 }
 export interface FinanceBudgetMetrics {
     expense: FinanceBudgetMoney;
@@ -692,6 +778,7 @@ export interface FinanceBudgetPage<T> {
     total: number;
 }
 export interface FinanceBudgetTransaction {
+    split_payment_id?: string | null;
     id: string;
     transaction_date: string;
     direction: FinanceTransactionDirection;
@@ -1466,17 +1553,31 @@ export interface FinanceNotificationPrepared extends FinanceNotificationParseRes
     duplicate_outcome?: FinanceDuplicateOutcome; duplicate_score?: number; duplicate_signals?: FinanceDuplicateSignal[];
     duplicate_explanation?: string; duplicate_checked_at?: string;
 }
-export type FinanceNotificationField = 'amount' | 'direction' | 'merchant' | 'payee_name' | 'transaction_date' | 'reference_number' | 'foreign_amount' | 'foreign_currency';
+export type FinanceNotificationField = 'amount' | 'direction' | 'merchant' | 'payee_name' | 'transaction_date' | 'reference_number' | 'foreign_amount' | 'foreign_currency' | 'notes';
 export type FinanceNotificationPart = string | {
-    kind: 'amount' | 'date' | 'time' | 'text' | 'reference' | 'foreign_money';
+    kind: 'amount' | 'date' | 'time' | 'text' | 'reference' | 'foreign_money' | 'notes';
     field?: Exclude<FinanceNotificationField, 'direction' | 'foreign_currency'>;
 };
 export interface FinanceNotificationPatternDefinition {
     version: 1;
+    action?: 'ignore';
     parts: FinanceNotificationPart[];
     direction?: FinanceTransactionDirection;
     trailing_sentence?: boolean;
     match?: "contains";
+}
+export interface FinanceNotificationIgnoreRuleInput {
+    id: string | null;
+    revision: number | null;
+    source_id: string;
+    source_package: string;
+    name: string;
+    prefix: string;
+    is_active: boolean;
+}
+export interface FinanceNotificationPatternEditInput {
+    id: string; revision: number; source_id: string; name: string;
+    definition: FinanceNotificationPatternDefinition; is_active: boolean;
 }
 export interface FinanceNotificationPattern {
     origin?: 'starter' | 'learned' | 'override';

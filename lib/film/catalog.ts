@@ -11,6 +11,10 @@ export interface FilmCatalogEntry {
 }
 
 export const FILM_CATALOG: FilmCatalogEntry[] = [
+    { brand: 'Escura', name: 'Edo Ukiyoe 400', slug: 'escura-edo-ukiyoe-400', iso: 400, process: 'C41' },
+    { brand: 'T5SWF', name: 'Kinoeye 400D', slug: 'kinoeye-400d', iso: 400, process: 'C41' },
+    { brand: 'Piccolo', name: 'Piccolo 250', slug: 'piccolo-250', iso: 250, process: 'ECN2' },
+    { brand: 'Street Candy', name: 'Psychedelic 400', slug: 'street-candy-psychedelic-400', iso: 400, process: 'C41' },
     { brand: 'Aeronega', name: 'Aeronega C41', slug: 'aeronega-c41', iso: 400, process: 'C41' },
     { brand: 'Agfa', name: 'Aviphot Pan 200', slug: 'agfa-aviphot-pan-200', iso: 200, process: 'BW' },
     { brand: 'Alien', name: 'Cinefilm 50D 5203', slug: 'alien-5203-50d', iso: 50, process: 'ECN2' },
@@ -111,6 +115,7 @@ export const FILM_CATALOG: FilmCatalogEntry[] = [
     { brand: 'Konica', name: 'Centuria 400', slug: 'konica-centuria-400', iso: 400, process: 'C41' },
     { brand: 'Lomography', name: 'LomoChrome Metropolis', slug: 'lomochrome-metropolis', iso: 400, process: 'C41' },
     { brand: 'Lomography', name: 'LomoChrome Purple', slug: 'lomochrome-purple', iso: 400, process: 'C41' },
+    { brand: 'Lucid Film', name: '500T 5219', slug: 'lucid-film-500t-5219', iso: 500, process: 'ECN2' },
     { brand: 'Lucky', name: 'SHD 100', slug: 'lucky-shd-100', iso: 100, process: 'BW' },
     { brand: 'Lucky', name: 'SHD 400', slug: 'lucky-shd-400', iso: 400, process: 'BW' },
     { brand: 'ORWO', name: 'FPan 100', slug: 'orwo-fpan100', iso: 100, process: 'BW' },
@@ -131,6 +136,7 @@ export const FILM_CATALOG: FilmCatalogEntry[] = [
     { brand: 'Sunny', name: 'Sunny 100', slug: 'sunny-100', iso: 100, process: 'C41' },
     { brand: 'Wolffen', name: 'NC400 Color', slug: 'wolffen-nc400-color', iso: 400, process: 'C41' },
     { brand: 'Yesstar', name: 'Yesstar 200', slug: 'yesstar-200', iso: 200, process: 'C41' },
+    { brand: 'Yue Films', name: 'Crystal 500T 5219', slug: 'yue-films-crystal-500t-5219', iso: 500, process: 'ECN2' },
 ];
 
 export function filmCatalogBrands(): string[] {
@@ -163,19 +169,44 @@ function filmNameTokens(name: string): string[] {
         .filter((token) => !/^(120|135|4x5|super8|35mm)$/.test(token));
 }
 
+function tokenMatches(rollToken: string, entryToken: string): boolean {
+    if (rollToken === entryToken) return true;
+    // Vision3 prints as Vision on some rebrand labels.
+    if (rollToken === 'vision' && entryToken === 'vision3') return true;
+    // 400D vs 400 style suffixes: a shorter roll token may be a prefix of the entry token.
+    return rollToken.length >= 2 && entryToken.startsWith(rollToken) && /\d/.test(rollToken);
+}
+
 export function findFilmCatalogEntryLoose(brand: string, name: string): FilmCatalogEntry | undefined {
-    if (findFilmCatalogEntry(brand, name)) return findFilmCatalogEntry(brand, name);
-    const tokens = filmNameTokens(name);
+    let catalogBrand = brand.trim().toLowerCase();
+    if (/^lucid\s*films?$/.test(catalogBrand)) catalogBrand = 'lucid film';
+    if (/^yue\s*films?$/.test(catalogBrand)) catalogBrand = 'yue films';
+    if (catalogBrand === '慢曝t5swf') catalogBrand = 't5swf';
+
+    let catalogName = name;
+    if (catalogBrand === 't5swf') catalogName = name.replace(/\bkinoeye(?=\d)/i, 'Kinoeye ');
+    // Older rolls use the emulsion name instead of the rebrand's box title.
+    if (catalogBrand === 'lucid film' || catalogBrand === 'yue films') {
+        catalogName = name.replace(/^\s*(?:kodak\s+)?vision(?:\s*3)?\s+(?=500t\b)/i, '');
+    }
+    const exactMatch = findFilmCatalogEntry(catalogBrand, catalogName);
+    if (exactMatch) return exactMatch;
+    const tokens = filmNameTokens(catalogName);
     if (!tokens.length) return undefined;
-    const brandCandidates = brand.trim()
-        ? FILM_CATALOG.filter((entry) => entry.brand.toLowerCase() === brand.trim().toLowerCase())
+    const brandCandidates = catalogBrand
+        ? FILM_CATALOG.filter((entry) => entry.brand.toLowerCase() === catalogBrand)
         : FILM_CATALOG;
     return brandCandidates.find((entry) => {
         const entryTokens = filmNameTokens(entry.name);
-        return tokens.length > 0
-            && entryTokens.length > 0
-            && (tokens.every((token) => entryTokens.includes(token))
-                || entryTokens.every((token) => tokens.includes(token)));
+        if (!tokens.length || !entryTokens.length) return false;
+        const rollMatched = tokens.filter((token) => entryTokens.some((entryToken) => tokenMatches(token, entryToken))).length;
+        const entryMatched = entryTokens.filter((entryToken) => tokens.some((token) => tokenMatches(entryToken, token))).length;
+        if (rollMatched === tokens.length || entryMatched === entryTokens.length) return true;
+        // Partial overlap: rebrand labels often add or drop one token (e.g. the
+        // "Kodak" prefix or the "5219" emulsion code). Accept when the shared
+        // tokens are at least two and cover at least half of each name.
+        const overlap = Math.max(rollMatched, entryMatched);
+        return overlap >= 2 && overlap * 2 >= tokens.length && overlap * 2 >= entryTokens.length;
     });
 }
 

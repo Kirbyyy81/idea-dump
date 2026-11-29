@@ -1,6 +1,7 @@
+import { parseFinanceSplitParts } from '@/lib/finance/transactions/splits';
 import { listFinanceTags } from '@/lib/finance/tags';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
-import type { FinanceNotificationRetryResult } from '@/lib/types';
+import type { FinanceSplitAllocation, FinanceNotificationRetryResult } from '@/lib/types';
 import { confirmFinanceNotification, retryFinanceNotification } from '@/lib/finance/notifications/service';
 import { PostgrestError } from '@supabase/supabase-js';
 import { canonicalFinanceCategoryName } from '@/lib/finance/catalog';
@@ -429,7 +430,7 @@ export async function getFinanceTransactions(
         date: string | null;
         dateFrom: string | null;
         dateTo: string | null;
-        direction: FinanceTransactionDirection | null;
+        direction: FinanceTransactionDirection | 'transfer' | null;
         uncategorised: boolean;
     }
 ) {
@@ -447,7 +448,7 @@ export async function getFinanceTransactionForUser(
     const { data, error } = await findFinanceTransaction(
         userId,
         transactionId,
-        `${FINANCE_TRANSACTION_VIEW_SELECT}, source, status`
+        `${FINANCE_TRANSACTION_VIEW_SELECT}, source, status, is_split`
     );
     if (error) throw error;
     if (!data) fail('Transaction not found', 404);
@@ -549,6 +550,13 @@ export async function updateFinanceTransactionForUser(
     if (!existing) fail('Transaction not found', 404);
     const existingTransaction = existing as unknown as FinanceTransaction;
     if (existingTransaction.status !== 'confirmed') fail('Only confirmed ledger transactions can be edited', 409);
+    let split: { version: string; parts: FinanceSplitAllocation[] } | undefined;
+    if (existingTransaction.is_split || body.split_version !== undefined || body.split_parts !== undefined) {
+        if (!existingTransaction.is_split || typeof body.split_version !== 'string' || !/^[0-9a-f]{32}$/.test(body.split_version)) {
+            fail('The payment changed. Reload it before saving again.', 409);
+        }
+        split = { version: body.split_version, parts: parseFinanceSplitParts(body.split_parts) };
+    }
     // Omitted foreign fields must stay omitted through the locked write.
     const editable: Record<string, unknown> = { ...existingTransaction };
     delete editable.foreign_amount;
@@ -570,7 +578,7 @@ export async function updateFinanceTransactionForUser(
         p_notes: input.notes,
         p_currency: input.currency,
         p_reference_number: input.reference_number,
-    });
+    }, split);
     if (error) {
         transactionRpcError(error);
         throw error;
@@ -814,6 +822,7 @@ export async function resolveFinanceReviewCandidateForUser(
             intakeId: candidate.intake_item_id,
             ocrTextHash: candidate.intake?.ocr_text_hash || null,
             amount: parsed.payload.amount,
+            direction: parsed.payload.direction,
             currency: FINANCE_V1_CURRENCY,
             merchant: parsed.payload.merchant,
             transactionDate: parsed.payload.transaction_date,
@@ -860,6 +869,7 @@ export async function resolveFinanceReviewCandidateForUser(
         intakeId: candidate.intake_item_id,
         ocrTextHash: candidate.intake?.ocr_text_hash || null,
         amount: input.amount,
+        direction: input.direction,
         currency: FINANCE_V1_CURRENCY,
         merchant: input.merchant,
         transactionDate: input.transaction_date,

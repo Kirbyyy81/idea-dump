@@ -47,6 +47,14 @@ export function CategoryDoodleIcon(props: DoodleIconProps) {
     );
 }
 
+export function HashtagDoodleIcon(props: DoodleIconProps) {
+    return (
+        <DoodleIcon {...props}>
+            <path d="M10 4.5c-1.2 5-2.1 10-3.2 15M17 4.5c-1.2 5-2.1 10-3.3 15M5 9.2c4.6-.1 9.4-.2 14-.1M4 15c4.6-.2 9.4-.1 14-.2" />
+        </DoodleIcon>
+    );
+}
+
 export function ChevronDownDoodleIcon(props: DoodleIconProps) {
     return (
         <DoodleIcon {...props}>
@@ -103,6 +111,16 @@ export function ExpenseDoodleIcon(props: DoodleIconProps) {
         <DoodleIcon {...props}>
             <path d="M5.1 18.7c4.1-4.4 8.3-8.6 13.7-13.5" />
             <path d="m11.7 5.2 7.2-.1-.2 7.3" />
+        </DoodleIcon>
+    );
+}
+
+export function SplitDoodleIcon(props: DoodleIconProps) {
+    return (
+        <DoodleIcon {...props}>
+            <path d="M12.1 20c-.2-2.2-.1-4.5.1-6.7C11 10.2 8.4 7.6 5 5.1" />
+            <path d="m5.2 10.4-.4-5.6 5.6.2" />
+            <path d="M12.2 13.3c1.3-3.2 3.8-5.7 7-8.2m-5.3-.1 5.6-.2-.2 5.5" />
         </DoodleIcon>
     );
 }

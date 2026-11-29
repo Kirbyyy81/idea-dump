@@ -1,7 +1,9 @@
 import type { FinanceBudgetCycleType, FinanceBudgetFilters, FinanceBudgetMetrics, FinanceBudgetSummary } from '@/lib/types';
+import { combineBudgetFilterValues } from './filterGroups';
 
 const ZERO = BigInt(0);
 const HUNDRED = BigInt(100);
+const BUDGET_DATE_OPTIONS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 
 export function budgetMinorUnits(value: string): bigint {
     if (!/^-?\d+(?:\.\d{1,2})?$/.test(value)) throw new Error('Invalid budget decimal');
@@ -34,7 +36,7 @@ export function addBudgetDays(value: string, days: number): string {
     return new Date((budgetDayNumber(value) + days) * 86_400_000).toISOString().slice(0, 10);
 }
 
-export function formatBudgetDate(value: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }): string {
+export function formatBudgetDate(value: string, options = BUDGET_DATE_OPTIONS): string {
     return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(budgetDayNumber(value) * 86_400_000));
 }
 
@@ -80,11 +82,13 @@ export function nextBudgetBoundary(start: string | null, type: FinanceBudgetCycl
 }
 
 export function matchesBudgetFilters(filters: FinanceBudgetFilters, sourceId: string, categoryId: string | null, tagIds: string[] = []): boolean {
-    const matches: boolean[] = [];
-    if (filters.source_ids.length) matches.push(filters.source_ids.includes(sourceId));
-    if (filters.category_ids.length || filters.include_uncategorised) matches.push(categoryId === null ? filters.include_uncategorised : filters.category_ids.includes(categoryId));
-    if (filters.tag_ids?.length) matches.push(filters.tag_ids.some(id => tagIds.includes(id)));
-    return !matches.length || (filters.filter_logic === 'and' ? matches.every(Boolean) : matches.some(Boolean));
+    if (filters.excluded_tag_ids?.some(id => tagIds.includes(id))) return false;
+    return combineBudgetFilterValues(filters, {
+        source: filters.source_ids.length ? filters.source_ids.includes(sourceId) : undefined,
+        category: filters.category_ids.length || filters.include_uncategorised
+            ? categoryId === null ? filters.include_uncategorised : filters.category_ids.includes(categoryId) : undefined,
+        tag: filters.tag_ids?.length ? filters.tag_ids.some(id => tagIds.includes(id)) : undefined,
+    }, (items, logic) => logic === 'and' ? items.every(Boolean) : items.some(Boolean)) ?? true;
 }
 
 function percentage(numerator: bigint, denominator: bigint): string {

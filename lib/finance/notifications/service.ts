@@ -13,17 +13,18 @@ import { assessFinanceDuplicate, financeDuplicateColumns } from '@/lib/finance/t
 async function prepareNotification(userId: string, event: FinanceNotificationEventInput, intakeId?: string): Promise<FinanceNotificationPrepared> {
     let parsed = parseFinanceNotification(event);
     if (!parsed.payload) return parsed;
-    const [ruleResult, payeeResult, patternResult] = await Promise.all([listActiveFinanceRules(userId), listActiveFinancePayees(userId), listFinanceNotificationPatterns(userId, event.source_id)]);
+    const patternResult = await listFinanceNotificationPatterns(userId, event.source_id);
     if (patternResult.error) throw new CompanionError('Could not load notification patterns', 503);
     parsed = parseFinanceNotification(event, (patternResult.data || []) as FinanceNotificationPattern[], userId);
     if (!parsed.payload) return parsed;
+    const [ruleResult, payeeResult] = await Promise.all([listActiveFinanceRules(userId), listActiveFinancePayees(userId)]);
     if (ruleResult.error) throw new CompanionError('Could not load Finance rules', 503);
     if (payeeResult.error) throw new CompanionError('Could not load Finance payees', 503);
     const matched = matchFinanceNotificationPayee(parsed.payload, (payeeResult.data || []) as FinanceOcrPayee[]);
     const ruled = applyNotificationRules(matched, [event.notification.title,event.notification.text,event.notification.subtext].filter(Boolean).join('\n'), (ruleResult.data || []) as FinanceOcrRule[]);
     const assessment = await assessFinanceDuplicate({
         userId, intakeId: intakeId || null, ocrTextHash: null,
-        amount: ruled.payload.amount, currency: 'MYR', merchant: ruled.payload.merchant,
+        amount: ruled.payload.amount, direction: ruled.payload.direction, currency: 'MYR', merchant: ruled.payload.merchant,
         transactionDate: ruled.payload.transaction_date, sourceId: ruled.payload.source_id,
         referenceNumber: ruled.payload.reference_number,
     });
@@ -81,6 +82,7 @@ export async function confirmFinanceNotification(userId: string, candidateId: st
         amount: params.p_amount as number, direction: params.p_direction as 'expense' | 'income',
         merchant: params.p_merchant as string | null, payee_name: params.p_payee_name as string | null,
         transaction_date: params.p_transaction_date as string, reference_number: params.p_reference_number as string | null,
+        notes: params.p_notes as string | null,
     }, patterns || [], userId);
     return createAdminClient().rpc('finance_confirm_notification_v1', {
         p_user_id: userId, p_candidate_id: candidateId, p_expected_digest: row.payload_digest,
