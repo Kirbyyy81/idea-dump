@@ -44,7 +44,7 @@ Choose **Merge purchases** from the receipt you want to keep. The other receipt 
 
 **Delete purchase** asks for confirmation before removing the receipt and its unopened stock. Receipts with in-use or finished stock cannot be deleted. Linked Finance expenses and catalogue products remain available.
 
-Apply the forward migration [20261127024259_inventory_receipt_management.sql](../supabase/migrations/20261127024259_inventory_receipt_management.sql) before deploying these controls. It adds nullable receipt metadata to the existing purchase-item table and extends the existing transaction, ownership and revision checks.
+Apply the forward migration [20261129171052_inventory_receipt_management.sql](../supabase/migrations/20261129171052_inventory_receipt_management.sql) before deploying these controls. It adds nullable receipt metadata to the existing purchase-item table and extends the existing transaction, ownership and revision checks.
 
 ## Finance linking
 
