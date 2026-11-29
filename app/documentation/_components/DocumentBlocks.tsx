@@ -69,9 +69,11 @@ function MermaidDiagram({ source }: { source: string }) {
     useEffect(() => {
         if (!visible) return;
         let active = true;
+        setSvg('');
+        setError(false);
         if (source.length > 50_000) { setError(true); return; }
         import('mermaid').then(async ({ default: mermaid }) => {
-            mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral', flowchart: { htmlLabels: false }, maxTextSize: 50_000 });
+            mermaid.initialize({ startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', theme: 'neutral', flowchart: { htmlLabels: false }, maxTextSize: 50_000 });
             const output = await mermaid.render(`documentation-${id}`, source);
             if (active) setSvg(output.svg);
         }).catch(() => { if (active) setError(true); });

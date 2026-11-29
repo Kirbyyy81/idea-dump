@@ -127,12 +127,12 @@ for (const selection of ['Enter', 'click'] as const) {
 }
 
 for (const intakeSource of ['notification', 'screenshot'] as const) {
-    test(`review saves foreign details for a ${intakeSource}`, async ({ page }) => {
+    test(`review shows and saves detected foreign details for a ${intakeSource}`, async ({ page }) => {
         let body: Record<string, unknown> | undefined;
         const candidate = { ...reviewCandidates[0], duplicate_transaction: null, duplicate_outcome: 'none' as const,
             duplicate_signals: [], duplicate_explanation: null,
             payload: { ...reviewCandidates[0].payload, source_id: source.id, amount: 200.76,
-                duplicate_transaction_id: null, payee_name: null, ...(intakeSource === 'notification' ? foreign : {}) },
+                duplicate_transaction_id: null, payee_name: null, ...foreign },
             intake: { source: intakeSource } };
         await page.addInitScript(rows => { Object.assign(window, { reviewInitial: rows }); }, [candidate]);
         await page.route('**/api/finance/review', async route => {
@@ -140,15 +140,23 @@ for (const intakeSource of ['notification', 'screenshot'] as const) {
             await route.fulfill({ json: { success: true } });
         });
         await page.goto('/finance/review');
-        if (intakeSource === 'notification') {
-            await expect(page.getByLabel('Foreign currency', { exact: true })).toHaveValue('TWD');
-            await expect(page.getByLabel('Foreign amount', { exact: true })).toHaveValue('1600');
-        } else {
-            await page.getByLabel('Foreign currency', { exact: true }).fill('TWD');
-            await page.getByLabel('Foreign amount', { exact: true }).fill('1600');
-        }
+        await expect(page.getByLabel('Foreign currency', { exact: true })).toHaveValue('TWD');
+        await expect(page.getByLabel('Foreign amount', { exact: true })).toHaveValue('1600');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await page.getByRole('button', { name: 'Confirm transaction', exact: true }).click();
         await expect.poll(() => body).toMatchObject({ ...foreign, action: 'confirm', amount: 200.76 });
+    });
+
+    test(`review hides foreign fields for a ${intakeSource} without detected foreign details`, async ({ page }) => {
+        const candidate = { ...reviewCandidates[0], duplicate_transaction: null, duplicate_outcome: 'none' as const,
+            duplicate_signals: [], duplicate_explanation: null,
+            payload: { ...reviewCandidates[0].payload, source_id: source.id, duplicate_transaction_id: null,
+                payee_name: null, foreign_currency: null, foreign_amount: null },
+            intake: { source: intakeSource } };
+        await page.addInitScript(rows => { Object.assign(window, { reviewInitial: rows }); }, [candidate]);
+        await page.goto('/finance/review');
+        await expect(page.getByRole('spinbutton', { name: 'Amount' })).toBeVisible();
+        await expect(page.getByLabel('Foreign currency', { exact: true })).toHaveCount(0);
+        await expect(page.getByLabel('Foreign amount', { exact: true })).toHaveCount(0);
     });
 }
