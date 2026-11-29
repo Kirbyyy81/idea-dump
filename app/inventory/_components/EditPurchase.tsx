@@ -4,22 +4,26 @@ import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { FormDialog } from '@/components/molecules/FormDialog';
-import type { InventoryData, InventoryReceipt, InventoryExpense } from '@/lib/types';
+import type { InventoryData, InventoryReceipt, InventoryExpense, InventoryOrderDetails } from '@/lib/types';
 import { useInventoryAction, type InventorySave } from '@/lib/inventory/core/client';
 import { inventoryToday, money, quantityText } from '@/lib/inventory/core/values';
 import { InventoryDate, InventoryErrorNotice } from './fields';
+import { PurchaseOrderFields } from './PurchaseOrderFields';
 
 export function EditPurchase({ purchase, data, save, onClose, expense }: { purchase: InventoryReceipt; data: InventoryData; save: InventorySave; onClose: () => void; expense?: InventoryExpense }) {
     const items = data.purchases.filter((item) => item.receipt_id === purchase.id);
     const [kind, setKind] = useState(purchase.kind);
     const [purchasedOn, setPurchasedOn] = useState(purchase.purchased_on ?? '');
+    const [order, setOrder] = useState<InventoryOrderDetails>(() => ({
+        store_name: purchase.store_name ?? null, order_reference: purchase.order_reference ?? null, notes: purchase.notes ?? null,
+    }));
     const [lines, setLines] = useState(items.map((item) => ({ purchase_id: item.id, quantity: item.purchased_quantity, total_paid: expense && items.length === 1 ? Number(expense.amount) : item.total_paid })));
     const { busy, error, run } = useInventoryAction(save);
     const invalidStock = lines.some((line, index) => items[index].unopened_units + line.quantity * items[index].snapshot.pack_quantity - items[index].original_units < 0);
     return <FormDialog title="Edit purchase" onClose={onClose} busy={busy}>
         <form className="space-y-5" onSubmit={(event) => {
             event.preventDefault();
-            void run({ action: 'edit_purchase', payload: { receipt_id: purchase.id, revision: purchase.revision, kind, purchased_on: purchasedOn || null, lines, ...(expense ? { finance_transaction_id: expense.id } : {}) } }, onClose);
+            void run({ action: 'edit_purchase', payload: { receipt_id: purchase.id, revision: purchase.revision, kind, purchased_on: purchasedOn || null, lines, ...order, ...(expense ? { finance_transaction_id: expense.id } : {}) } }, onClose);
         }}>
             <InventoryErrorNotice error={error} />
             {expense && <div className="space-y-1 rounded-md border border-border-default p-3 text-sm">
@@ -33,6 +37,7 @@ export function EditPurchase({ purchase, data, save, onClose, expense }: { purch
                     }} />
                     <InventoryDate label="Purchase date" value={purchasedOn} onChange={setPurchasedOn} optional={kind === 'existing'} />
                 </div>
+                <PurchaseOrderFields details={order} onChange={setOrder} />
                 {lines.map((line, index) => {
                     const item = items[index];
                     const remaining = item.unopened_units + line.quantity * item.snapshot.pack_quantity - item.original_units;

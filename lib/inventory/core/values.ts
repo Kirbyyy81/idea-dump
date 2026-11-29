@@ -3,6 +3,8 @@ import type { InventoryPurchase, InventoryData, InventoryReceipt, InventorySnaps
 export const EMPTY_INVENTORY: InventoryData = { products: [], variants: [], purchases: [], usages: [], categories: [], subcategories: [] };
 const DAY = 86_400_000;
 export const inventoryToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const purchaseDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const inventoryDateLabel = (date: string | null) => date ? purchaseDate.format(new Date(`${date}T00:00:00Z`)) : 'Date unknown';
 export const money = (amount: number) => new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' }).format(amount);
 export const quantityText = (quantity: number, unit: string) => `${new Intl.NumberFormat('en-MY', { maximumFractionDigits: 3 }).format(quantity)} ${unit}`;
 export const lineTotal = (price: number | null, mode: 'unit' | 'total', quantity: number) => price === null ? null : Math.round(price * 100) * (mode === 'unit' ? quantity : 1) / 100;
@@ -72,6 +74,7 @@ export function inventoryReceipts(data: InventoryData): InventoryReceipt[] {
         if (!receipts.has(item.receipt_id)) receipts.set(item.receipt_id, {
             id: item.receipt_id, kind: item.kind, revision: item.revision, purchased_on: item.purchased_on,
             currency: item.currency, finance_transaction_id: item.finance_transaction_id, created_at: item.receipt_created_at,
+            store_name: item.store_name, order_reference: item.order_reference, notes: item.notes,
         });
     }
     return [...receipts.values()].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
@@ -82,6 +85,21 @@ export function latestPurchasePrices(data: InventoryData, productId: string) {
     const receipt = inventoryReceipts(data).filter((item) => purchases.some((purchase) => purchase.receipt_id === item.id))
         .sort((a, b) => (b.purchased_on ?? '').localeCompare(a.purchased_on ?? '') || b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))[0];
     return { receipt, purchases: purchases.filter((item) => item.receipt_id === receipt?.id) };
+}
+
+export function findRecentVariantPurchase(purchases: InventoryPurchase[], variantId: string, date: string) {
+    const selectedDay = Date.parse(date);
+    let closest: InventoryPurchase | undefined;
+    let closestDistance = 7 * DAY;
+    for (const item of purchases) {
+        if (item.kind !== 'purchase' || item.variant_id !== variantId || !item.purchased_on) continue;
+        const distance = Math.abs(Date.parse(item.purchased_on) - selectedDay);
+        if (distance < closestDistance || (distance === closestDistance && (!closest || item.receipt_created_at > closest.receipt_created_at))) {
+            closest = item;
+            closestDistance = distance;
+        }
+    }
+    return closest;
 }
 
 export function comparePrice(data: InventoryData, productId: string, snapshot: Pick<InventorySnapshot, 'unit' | 'sheets_per_item'>, prospective: number | null = null) {

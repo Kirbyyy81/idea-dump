@@ -107,6 +107,11 @@ try {
     for (const usage of merged.usages) assert.equal(usage.purchase_id, beforeMerge.usages.find((item) => item.id === usage.id).batch_id);
     assert.equal((await db.query("select to_regclass('public.inventory_batches') as id")).rows[0].id, null);
     assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosrc like '%inventory_batches%'")).rows[0].n, 0);
+    await db.exec(await file('supabase/migrations/20261127024259_inventory_receipt_management.sql'));
+    assert.deepEqual(await snapshot(upgradeOwner), beforeMerge, 'receipt metadata upgrade preserves the legacy projection');
+    assert.deepEqual((await db.query("select proname,proacl,proconfig,prosecdef,proowner from pg_proc where proname in ('inventory_read','inventory_mutate') order by proname")).rows, contractBefore, 'receipt management preserves existing RPC permissions');
+    assert.ok((await db.query('select public.inventory_read_items($1) as data', [upgradeOwner])).rows[0].data.purchases
+        .every(item => item.store_name === null && item.order_reference === null && item.notes === null));
     const canonicalReceipt = await mutation('receive', { ...repeatedReceipt, lines: [repeatedReceipt.lines[0], repeatedReceipt.lines[0]] }, upgradeOwner);
     const canonicalItems = (await db.query('select public.inventory_read_items($1) as data', [upgradeOwner])).rows[0].data.purchases.filter((item) => item.receipt_id === canonicalReceipt.id);
     assert.equal(canonicalItems.length, 2, 'multi-item carts share a receipt ID without a receipt table');
@@ -272,6 +277,58 @@ try {
     assert.equal((await db.query('select amount from public.finance_transactions where id=$1', [ownExpense])).rows[0].amount, '180');
     await mutation('link_finance', { purchase_id: saved.id, finance_transaction_id: null });
     await rejects(() => mutation('edit_purchase', { ...combined, revision: combined.revision + 1 }), '40001');
+
+    // Merge paid items and freebies while preserving identities, usage and Finance.
+    const readItems = async () => (await db.query('select public.inventory_read_items($1) as data', [owner])).rows[0].data;
+    const productRevision = (await readItems()).products.find(item => item.id === productId).revision;
+    const paidLine = { variant_id: variantId, product_revision: productRevision, quantity: 2, price: 24, price_mode: 'total', in_use_quantity: 0, started_on: null };
+    const paidCart = { kind: 'purchase', purchased_on: '2026-01-01', lines: [paidLine], store_name: ' Shopee ', order_reference: 'Order 123' };
+    const freeCart = { kind: 'purchase', purchased_on: paidCart.purchased_on, lines: [{ ...paidLine, quantity: 1, price: 0 }], notes: 'Free sample' };
+    const paid = await mutation('receive', paidCart);
+    const free = await mutation('receive', freeCart);
+    const differentOrder = await mutation('receive', { ...paidCart, order_reference: 'Order 456' });
+    const differentDate = await mutation('receive', { ...paidCart, purchased_on: '2026-01-02' });
+    const paidItem = (await readItems()).purchases.find(item => item.receipt_id === paid.id);
+    await mutation('start', { purchase_id: paidItem.id, started_on: '2026-01-02' });
+    await mutation('link_finance', { receipt_id: free.id, finance_transaction_id: ownExpense });
+    const mergeCommand = { receipt_id: paid.id, revision: 1, source_receipt_id: free.id, source_revision: 2 };
+    await rejects(() => mutation('merge_purchases', mergeCommand, other), 'P0002');
+    await rejects(() => mutation('merge_purchases', { ...mergeCommand, source_revision: 1 }), '40001');
+    await rejects(() => mutation('merge_purchases', { ...mergeCommand, source_receipt_id: differentOrder.id, source_revision: 1 }), 'IV003');
+    await rejects(() => mutation('merge_purchases', { ...mergeCommand, source_receipt_id: differentDate.id, source_revision: 1 }), 'IV002');
+    await db.query("update public.bridge_user_module_overrides set effect='deny' where user_id=$1 and module_id=(select id from public.dim_modules where modules='finance')", [owner]);
+    await rejects(() => mutation('merge_purchases', mergeCommand), '42501');
+    await db.query("update public.bridge_user_module_overrides set effect='allow' where user_id=$1", [owner]);
+    const preGroup = await readItems();
+    await db.exec('set role service_role');
+    assert.equal((await mutation('merge_purchases', mergeCommand)).id, paid.id);
+    const postGroup = await readItems();
+    const groupedItems = postGroup.purchases.filter(item => item.receipt_id === paid.id);
+    assert.equal(groupedItems.length, 2);
+    assert.ok(!postGroup.purchases.some(item => item.receipt_id === free.id));
+    assert.deepEqual(postGroup.usages, preGroup.usages);
+    for (const item of groupedItems) {
+        const original = preGroup.purchases.find(before => before.id === item.id);
+        assert.deepEqual(item, { ...original, receipt_id: paid.id, receipt_created_at: paidItem.receipt_created_at,
+            revision: 2, finance_transaction_id: ownExpense, store_name: 'Shopee', order_reference: 'Order 123', notes: 'Free sample' });
+    }
+    const receiptEdit = { receipt_id: paid.id, revision: 2, kind: 'purchase', purchased_on: paidCart.purchased_on,
+        lines: groupedItems.map(item => ({ purchase_id: item.id, quantity: item.purchased_quantity, total_paid: item.total_paid })) };
+    await mutation('edit_purchase', receiptEdit);
+    assert.ok((await readItems()).purchases.filter(item => item.receipt_id === paid.id).every(item => item.notes === 'Free sample'));
+    await mutation('edit_purchase', { ...receiptEdit, revision: 3, order_reference: null, notes: ' Corrected note ' });
+    assert.ok((await readItems()).purchases.filter(item => item.receipt_id === paid.id)
+        .every(item => item.order_reference === null && item.notes === 'Corrected note' && item.store_name === 'Shopee'));
+    await rejects(() => mutation('delete_purchase', { receipt_id: paid.id, revision: 3 }), '40001');
+    await rejects(() => mutation('delete_purchase', { receipt_id: paid.id, revision: 4 }), 'IV001');
+    await rejects(() => mutation('delete_purchase', { receipt_id: differentOrder.id, revision: 1 }, other), 'P0002');
+    await mutation('link_finance', { receipt_id: differentOrder.id, finance_transaction_id: ownExpense });
+    const beforeReceiptDelete = await readItems();
+    await mutation('delete_purchase', { receipt_id: differentOrder.id, revision: 2 });
+    assert.deepEqual(await readItems(), { ...beforeReceiptDelete, purchases: beforeReceiptDelete.purchases.filter(item => item.receipt_id !== differentOrder.id) });
+    assert.equal((await db.query('select amount from public.finance_transactions where id=$1', [ownExpense])).rows[0].amount, '180');
+    await db.exec('reset role');
+
     // Product deletion removes only that catalogue subtree, preserving shared receipts and Finance.
     const beforeDelete = (await db.query('select public.inventory_read_items($1) as data', [owner])).rows[0].data;
     const deletingProduct = beforeDelete.products.find(item => item.id === productId);

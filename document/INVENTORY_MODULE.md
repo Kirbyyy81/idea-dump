@@ -38,6 +38,14 @@ Apply `20261028063403_inventory_product_deletion.sql` before releasing the UI. I
 
 Receipts start collapsed and show the date, line count and receipt total. When some prices are unknown, the row shows the known total. Select the receipt to reveal its items. Double-click the receipt summary or choose **Edit purchase** in **Purchase actions** to open the editor. When filtered by product, the expanded receipt shows the matching lines, the summary identifies how many lines match, and editing opens the complete receipt.
 
+**Order details** in Add stock and Edit purchase contain optional store, order reference and notes. The receipt summary shows the store and reference, and expanding the receipt reveals its notes. The receiving cart flags the same size or pack already in the draft or recorded within seven days of the selected purchase date. The hint shows the recorded date, quantity and line total. Paid items and freebies can share a receipt, with a zero price for each freebie.
+
+Choose **Merge purchases** from the receipt you want to keep. The other receipt must have the same purchase date and stock source. The combined receipt may contain up to 50 lines. Conflicting order details or Finance links must be resolved before merging. The merge keeps compatible order details and the existing Finance link. It retains purchase-item IDs, original prices, remaining stock, snapshots and usage records. Finance access is required if either receipt is linked to an expense.
+
+**Delete purchase** asks for confirmation before removing the receipt and its unopened stock. Receipts with in-use or finished stock cannot be deleted. Linked Finance expenses and catalogue products remain available.
+
+Apply the forward migration [20261127024259_inventory_receipt_management.sql](../supabase/migrations/20261127024259_inventory_receipt_management.sql) before deploying these controls. It adds nullable receipt metadata to the existing purchase-item table and extends the existing transaction, ownership and revision checks.
+
 ## Finance linking
 
 Open a saved purchase from **Purchases** or product details and choose **Link Finance expense**. Search the owner's existing confirmed MYR expenses by merchant, with paged results. Linking needs both Inventory and Finance module access.

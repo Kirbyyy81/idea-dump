@@ -17,6 +17,7 @@ import { DeleteProduct } from './DeleteProduct';
 import { ReceiveCart } from './ReceiveCart';
 import { StockAction, type StockActionChoice } from './StockAction';
 import { EditPurchase } from './EditPurchase';
+import { DeletePurchase, MergePurchase } from './ManagePurchase';
 import { FinanceLink } from './FinanceLink';
 import { PriceCheck } from './PriceCheck';
 import { UnitPrice } from './UnitPrice';
@@ -27,8 +28,15 @@ import { panelClass } from './fields';
 
 type Dialog = { type: 'product'; id?: string } | { type: 'cart'; productId?: string } | { type: 'detail'; id: string }
     | { type: 'delete_product'; product: InventoryProduct }
+    | { type: 'delete_purchase' | 'merge_purchases'; purchase: InventoryReceipt }
     | { type: 'stock'; choice: StockActionChoice } | { type: 'finance' | 'edit_purchase'; purchase: InventoryReceipt; expense?: InventoryExpense };
 type ShelfLayout = 'shelf' | 'table';
+const inventorySaveMessages: Partial<Record<InventoryMutation['action'], string>> = {
+    delete_product: 'Product deleted.',
+    delete_purchase: 'Purchase deleted.',
+    merge_purchases: 'Purchases merged.',
+    receive: 'Stock added to your shelf.',
+};
 const LAYOUT_KEY = 'inventory-shelf-layout';
 function initialLayout(): ShelfLayout {
     if (typeof window === 'undefined') return 'shelf';
@@ -116,13 +124,17 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 };
             });
         }
+        if (mutation.action === 'delete_purchase') {
+            setData(current => ({ ...current, purchases: current.purchases.filter(item => item.receipt_id !== mutation.payload.receipt_id) }));
+        }
         try {
             setData(await inventoryRequest<InventoryData>('/api/inventory'));
             // Deletion is a destructive action, so its confirmation toast uses
             // the warning (error) styling instead of the success styling.
-            setNotice({ id: crypto.randomUUID(), variant: mutation.action === 'delete_product' ? 'error' : 'success', message: mutation.action === 'delete_product' ? 'Product deleted.' : mutation.action === 'receive' ? 'Stock added to your shelf.' : 'Changes saved.' });
+            const message = inventorySaveMessages[mutation.action] ?? 'Changes saved.';
+            setNotice({ id: crypto.randomUUID(), variant: mutation.action === 'delete_product' ? 'error' : 'success', message });
         } catch {
-            setNotice({ id: crypto.randomUUID(), variant: 'error', message: `${mutation.action === 'delete_product' ? 'Deleted' : 'Saved'} successfully, but the latest stock could not load. Reload the page before making another change.` });
+            setNotice({ id: crypto.randomUUID(), variant: 'error', message: `${mutation.action === 'delete_product' || mutation.action === 'delete_purchase' ? 'Deleted' : 'Saved'} successfully, but the latest stock could not load. Reload the page before making another change.` });
         }
         return result;
     }
@@ -178,7 +190,10 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 {productId && !selectedProduct && <p className="text-sm text-text-secondary">Product unavailable. Choose another product to view its history.</p>}
             </div>}
             {view === 'price-check' && <PriceCheck key={productId ?? 'manual'} data={data} initialProductId={productId} />}
-            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} canLinkFinance={canLinkFinance} onLink={link} onEdit={(purchase) => setDialog({ type: 'edit_purchase', purchase })} />}
+            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} canLinkFinance={canLinkFinance} onLink={link}
+                onEdit={(purchase) => setDialog({ type: 'edit_purchase', purchase })}
+                onMerge={(purchase) => setDialog({ type: 'merge_purchases', purchase })}
+                onDelete={(purchase) => setDialog({ type: 'delete_purchase', purchase })} />}
             {view === 'usage' && <UsageHistory data={data} productId={productId} onAction={action} />}
         </div>
         {dialog?.type === 'product' && <FormDialog title={dialog.id ? 'Edit product' : 'Add product'} onClose={close}><ProductForm key={dialog.id ?? 'new'} productId={dialog.id} data={data} save={save} onSaved={close} /></FormDialog>}
@@ -188,6 +203,8 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
         {dialog?.type === 'cart' && <ReceiveCart initialProductId={dialog.productId} data={data} save={save} onClose={close} />}
         {dialog?.type === 'stock' && <StockAction choice={dialog.choice} data={data} save={save} onClose={close} />}
         {dialog?.type === 'edit_purchase' && <EditPurchase purchase={dialog.purchase} expense={dialog.expense} data={data} save={save} onClose={close} />}
+        {dialog?.type === 'merge_purchases' && <MergePurchase purchase={dialog.purchase} data={data} save={save} onClose={close} canLinkFinance={canLinkFinance} />}
+        {dialog?.type === 'delete_purchase' && <DeletePurchase purchase={dialog.purchase} data={data} save={save} onClose={close} />}
         {dialog?.type === 'finance' && <FinanceLink purchase={dialog.purchase} save={save} onClose={close} onSelect={(expense) => setDialog({ type: 'edit_purchase', purchase: dialog.purchase, expense })} />}
         {detail && <FormDialog title={detail.name} onClose={close}><div className="space-y-6">
             <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => setDialog({ type: 'product', id: detail.id })}>Edit product</Button><Button onClick={() => setDialog({ type: 'cart', productId: detail.id })}>Add stock</Button></div>
