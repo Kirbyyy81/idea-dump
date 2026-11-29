@@ -14,6 +14,8 @@ adb -s YOUR_DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 
 On Linux/macOS use `./gradlew`. The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. It is signed for sideload testing. Production signing and distribution are separate rollout tasks; keep signing keys outside Git.
 
+Gradle verifies dependency checksums against `gradle/verification-metadata.xml`. When changing dependencies, regenerate the SHA-256 entries with `--write-verification-metadata sha256` during the relevant builds, then review the checksum changes before committing. Android Gradle plugin upgrades also require AAPT2 checksums for Linux, macOS, and Windows.
+
 The HTTPS origin defaults to `https://idea-dump-alpha.vercel.app`. For a compatible preview deployment, add `-PcompanionOrigin=https://your-preview.example` to Gradle. The origin must match the web application's `APP_ORIGIN`. No server secret belongs in the APK. Finance pairing requires the web changes and all migrations in [the rollout guide](../document/ANDROID_COMPANION.md).
 
 ## Download from GitHub
@@ -64,7 +66,7 @@ adb -s YOUR_DEVICE_SERIAL shell am instrument -w -r app.ideadump.companion.test/
 
 Unit tests cover filtering, stable identities, Unicode LRC parsing, offsets, cue selection, and playback anchors. Device tests cover real Keystore encryption, queue reopening/deduplication/capacity, distinct media fields, transport forwarding, screen controls, platform media-browser connection and child loading, and Media3 subscription notifications. Storage tests use disposable test databases and synthetic events. The screen test leaves capture disabled and the timing offset at zero; use an unpaired test installation.
 
-The validation workflow runs on every push and pull request. Its Android job runs native unit tests, lint, and debug assembly only when `android/**` or `.github/workflows/validate.yml` changes, then uploads the debug APK. Pushes check the changes since the previous push; pull requests check the full PR diff. Web and Finance OCR validation also run only for their relevant files, including shared code and configuration. A manual run validates all three projects. Use **Actions > validate > Run workflow** to force an APK build without changing files. Instrumentation runs separately on the selected phone.
+The validation workflow runs on every push and pull request. Its Android job runs native unit tests, lint, and debug assembly when `android/**`, `.github/workflows/**`, or `.gitattributes` changes, then uploads the debug APK. Pushes check the changes since the previous push; pull requests check the full PR diff. Web and Finance OCR validation also run only for their relevant files, including shared code and configuration. A manual run or a change-detection failure validates all three projects. Use **Actions > validate > Run workflow** to force an APK build without changing files. Instrumentation runs separately on the selected phone.
 
 ## Physical acceptance still required
 

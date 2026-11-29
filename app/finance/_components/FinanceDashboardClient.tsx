@@ -130,7 +130,7 @@ export function FinanceDashboardClient({ month, today, selectedDate = null, summ
                                 </ResponsiveContainer>
                             </div>
                         ) : <p className="my-3 text-sm text-text-muted">No positive net spending this month.</p>}
-                        <ul id="dashboard-category-list" aria-label="Spending categories" tabIndex={showAllCategories ? 0 : undefined} className="max-h-60 space-y-1 overflow-y-auto">{(showAllCategories ? categoryTotals : categoryTotals.slice(0, 5)).map((item) => { const href = categoryTransactionsHref(item.category_id); return <li key={item.category_id || 'uncategorised'}><Link href={href} className="flex min-h-10 flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-md px-1 py-2 text-sm hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-dark"><span className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="mt-1 size-2.5 shrink-0" style={{ backgroundColor: item.color }} /><span className="break-words">{item.label}</span></span><span className="ml-auto break-all text-right">{formatCurrencyMYR(item.amount)}</span></Link></li>; })}</ul>
+                        <ul id="dashboard-category-list" aria-label="Spending categories" className="max-h-60 space-y-1 overflow-y-auto">{(showAllCategories ? categoryTotals : categoryTotals.slice(0, 5)).map((item) => { const href = categoryTransactionsHref(item.category_id); return <li key={item.category_id || 'uncategorised'}><Link href={href} className="flex min-h-10 flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-md px-1 py-2 text-sm hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-dark"><span className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="mt-1 size-2.5 shrink-0" style={{ backgroundColor: item.color }} /><span className="break-words">{item.label}</span></span><span className="ml-auto break-all text-right">{formatCurrencyMYR(item.amount)}</span></Link></li>; })}</ul>
                         {categoryTotals.length > 5 && <Button type="button" variant="ghost" className="mt-2 self-start" aria-expanded={showAllCategories} aria-controls="dashboard-category-list" onClick={() => setExpandedCategoryMonth(showAllCategories ? null : month)}>{showAllCategories ? 'Show fewer' : `View all ${categoryTotals.length} categories`}</Button>}
                     </section>
                 </div>
@@ -151,7 +151,9 @@ export function FinanceDashboardClient({ month, today, selectedDate = null, summ
                         merchant={transaction.merchant}
                         sourceName={transaction.finance_source?.name}
                         date={transaction.transaction_date}
-                        direction={transaction.direction}
+                        transferLabel={transaction.transfer_id ? transaction.transfer
+                    ? `Internal transfer · ${transaction.transfer.outgoing_source.name} → ${transaction.transfer.incoming_source.name}` : 'Internal transfer' : null}
+                direction={transaction.direction}
                         formattedAmount={formatCurrencyMYR(transaction.amount)}
                     />
                 </li>)}{!summary.recent_transactions.length && <li className="py-10 text-center text-sm text-text-muted">{selectedDate ? 'No transactions for this day.' : 'No transactions this month.'}</li>}</ul>}</section>

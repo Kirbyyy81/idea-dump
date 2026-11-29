@@ -1,4 +1,7 @@
 'use client';
+import { FinanceSplitFields, persistSplitDraft, splitDraft, splitDraftBalances } from '@/app/finance/_components/FinanceSplitFields';
+import { financeSplitHref } from '@/lib/finance/transactions/splitValues';
+import { FinanceTransferLink } from '@/app/finance/_components/FinanceTransferLink';
 
 import { FormEvent, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
@@ -12,6 +15,7 @@ import { Button } from '@/components/atoms/Button';
 import { Card } from '@/components/atoms/Card';
 import { BackDoodleIcon } from '@/components/atoms/DoodleIcons';
 import { Input } from '@/components/atoms/Input';
+import { DatePicker } from '@/components/atoms/DatePicker';
 import { Select } from '@/components/atoms/Select';
 import { Textarea } from '@/components/atoms/Textarea';
 import { Toggle } from '@/components/atoms/Toggle';
@@ -41,13 +45,14 @@ import {
 } from '@/lib/finance/core/values';
 import { setFinancePayeeClassification } from '@/lib/finance/transactions/payeeClassification';
 import { useAlert } from '@/lib/contexts/AlertContext';
-import type { FinanceTransaction, FinanceTransactionDirection } from '@/lib/types';
+import type { FinanceTransaction, FinanceTransactionDirection, FinanceTransactionSplit } from '@/lib/types';
 import {
     createFinanceTransactionEditForm,
 } from './transactionEditForm';
 import type { FinanceTransactionEditFormState } from './transactionEditForm';
 
 interface FinanceTransactionEditorProps {
+    initialSplit?: FinanceTransactionSplit;
     canRetry: boolean;
     initialTransaction: FinanceTransaction | null;
     loadError: string | null;
@@ -55,10 +60,14 @@ interface FinanceTransactionEditorProps {
 
 export function FinanceTransactionEditor({
     canRetry,
+    initialSplit,
     initialTransaction,
     loadError,
 }: FinanceTransactionEditorProps) {
     const router = useRouter();
+    const [parts, setParts] = useState(() => splitDraft(initialSplit));
+    const [splitError, setSplitError] = useState('');
+    const [splitStale, setSplitStale] = useState(false);
     const [tagIds, setTagIds] = useState<string[]>(initialTransaction?.tags?.map(tag => tag.id) || []);
     const { showError, showSuccessToast } = useAlert();
     const {
@@ -131,7 +140,12 @@ export function FinanceTransactionEditor({
 
     const saveTransaction = async (event: FormEvent) => {
         event.preventDefault();
-        if (!form || !initialTransaction) return;
+        if (!form || !initialTransaction || splitStale) return;
+        if (initialSplit && !splitDraftBalances(parts, form.amount)) {
+            setSplitError('Split payments must add up to the original payment amount.');
+            return;
+        }
+        setSplitError('');
         const { foreign_amount, foreign_currency, ...transaction } = form;
         const foreign = showForeignFields ? parseForeignDetails({ foreign_amount, foreign_currency }) : undefined;
         const nextErrors = { ...getFinanceTransactionFieldErrors(form), ...foreign?.errors };
@@ -151,6 +165,7 @@ export function FinanceTransactionEditor({
                 categoryId = persistedCategory.id;
                 upsertCategory(persistedCategory);
             }
+            const allocations = initialSplit ? await persistSplitDraft(parts, upsertCategory) : undefined;
             await financeApiRequest<{ data: FinanceTransaction }>('/api/finance/transactions', {
                 method: 'PUT',
                 headers: {
@@ -164,13 +179,17 @@ export function FinanceTransactionEditor({
                     amount,
                     category_id: categoryId,
                     id: initialTransaction.id,
+                    ...(initialSplit && { split_version: initialSplit.version, split_parts: allocations }),
                 }),
             }, { fallbackMessage: 'Could not save transaction' });
             showSuccessToast('Transaction updated');
             router.push('/finance/transactions');
             router.refresh();
         } catch (error) {
-            if (error instanceof FinanceApiError && Object.keys(error.fieldErrors).length > 0) {
+            if (initialSplit && error instanceof FinanceApiError && error.status === 409) {
+                setSplitStale(true);
+                setSplitError('The payment changed. Reload it before saving again.');
+            } else if (error instanceof FinanceApiError && Object.keys(error.fieldErrors).length > 0) {
                 setFieldErrors(error.fieldErrors);
                 focusFirstFinanceError(
                     error.fieldErrors,
@@ -229,34 +248,53 @@ export function FinanceTransactionEditor({
                 ) : form ? (
                     <form onSubmit={saveTransaction} noValidate>
                         <Card className="p-5">
+                            {initialSplit && <h2 id="original-payment" className="mb-4 text-base font-bold">Original payment</h2>}
                             <FinanceFormErrorSummary errors={fieldErrors} />
                             <div className="space-y-4">
-                                <Select id="edit-direction" label="Direction" required errorMessage={fieldErrors.direction} data-finance-field="direction" aria-label="Transaction direction" value={form.direction} onChange={(direction) => setTransactionField('direction', direction as FinanceTransactionDirection)} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
-                                <Select id="edit-source" label="Source" required errorMessage={fieldErrors.source_id} data-finance-field="source_id" aria-label="Transaction source" value={form.source_id} onChange={(sourceId) => setTransactionField('source_id', sourceId)} placeholder="Choose a source" options={sourceOptions} />
+                                <Select id="edit-direction" disabled={Boolean(initialTransaction.transfer_id)} label="Direction" required errorMessage={fieldErrors.direction} data-finance-field="direction" aria-label="Transaction direction" value={form.direction} onChange={(direction) => setTransactionField('direction', direction as FinanceTransactionDirection)} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
+                                <Select id="edit-source" disabled={Boolean(initialTransaction.transfer_id)} label="Source" required errorMessage={fieldErrors.source_id} data-finance-field="source_id" aria-label="Transaction source" value={form.source_id} onChange={(sourceId) => setTransactionField('source_id', sourceId)} placeholder="Choose a source" options={sourceOptions} />
                                 <Select id="edit-category" label="Category" errorMessage={fieldErrors.category_id} data-finance-field="category_id" aria-label="Transaction category" value={form.category_id} onChange={(categoryId) => setTransactionField('category_id', categoryId)} placeholder="Uncategorised" options={[{ value: '', label: 'Uncategorised' }, ...categoryOptions]} />
                                 <FinanceTagPicker value={tagIds} onChange={setTagIds} disabled={isSaving} initialTags={initialTransaction.tags} />
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <Input id="edit-currency" label="Currency" value="MYR" readOnly aria-readonly="true" />
-                                    <Input id="edit-amount" label="Amount" required errorMessage={fieldErrors.amount} data-finance-field="amount" inputMode="decimal" type="number" min="0.01" max={MAX_FINANCE_AMOUNT} step="0.01" value={form.amount} onChange={(event) => setTransactionField('amount', event.target.value)} placeholder="0.00" />
+                                    <Input id="edit-amount" disabled={Boolean(initialTransaction.transfer_id)} label="Amount" required errorMessage={fieldErrors.amount} data-finance-field="amount" inputMode="decimal" type="number" min="0.01" max={MAX_FINANCE_AMOUNT} step="0.01" value={form.amount} onChange={(event) => setTransactionField('amount', event.target.value)} placeholder="0.00" />
                                 </div>
                                 {showForeignFields && <FinanceForeignFields id="edit" value={form} myrAmount={form.amount}
-                                    errors={fieldErrors} disabled={isSaving} onChange={setTransactionField} />}
+                                    errors={fieldErrors} disabled={isSaving || Boolean(initialTransaction.transfer_id)} onChange={setTransactionField} />}
                                 {savedConversion && <p className="text-xs text-text-secondary">{savedConversion}</p>}
-                                <Input id="edit-merchant" label="Merchant (optional)" errorMessage={fieldErrors.merchant} data-finance-field="merchant" maxLength={MAX_FINANCE_MERCHANT_LENGTH} value={form.merchant} onChange={(event) => setTransactionField('merchant', event.target.value)} />
-                                <Toggle id="edit-has-payee" label="Payee" toggleLabel="Is a payee" errorMessage={fieldErrors.has_payee} data-finance-field="has_payee" checked={form.has_payee} aria-label="Is a payee" onChange={setTransactionPayeeClassification} />
-                                {form.has_payee && <Input id="edit-payee" label="Payee name" required errorMessage={fieldErrors.payee_name} data-finance-field="payee_name" maxLength={MAX_FINANCE_PAYEE_LENGTH} value={form.payee_name} onChange={(event) => setTransactionField('payee_name', event.target.value)} />}
-                                <Input id="edit-reference" label="Transaction reference" errorMessage={fieldErrors.reference_number} data-finance-field="reference_number" maxLength={MAX_FINANCE_REFERENCE_LENGTH} value={form.reference_number} onChange={(event) => setTransactionField('reference_number', event.target.value)} />
-                                <Input id="edit-date" label="Date" required errorMessage={fieldErrors.transaction_date} data-finance-field="transaction_date" type="date" max={getLocalFinanceDate()} value={form.transaction_date} onChange={(event) => setTransactionField('transaction_date', event.target.value)} />
+                                <Input id="edit-merchant" disabled={Boolean(initialTransaction.transfer_id)} label="Merchant (optional)" errorMessage={fieldErrors.merchant} data-finance-field="merchant" maxLength={MAX_FINANCE_MERCHANT_LENGTH} value={form.merchant} onChange={(event) => setTransactionField('merchant', event.target.value)} />
+                                <Toggle id="edit-has-payee" disabled={Boolean(initialTransaction.transfer_id)} label="Payee" toggleLabel="Is a payee" errorMessage={fieldErrors.has_payee} data-finance-field="has_payee" checked={form.has_payee} aria-label="Is a payee" onChange={setTransactionPayeeClassification} />
+                                {form.has_payee && <Input id="edit-payee" disabled={Boolean(initialTransaction.transfer_id)} label="Payee name" required errorMessage={fieldErrors.payee_name} data-finance-field="payee_name" maxLength={MAX_FINANCE_PAYEE_LENGTH} value={form.payee_name} onChange={(event) => setTransactionField('payee_name', event.target.value)} />}
+                                <Input id="edit-reference" disabled={Boolean(initialTransaction.transfer_id)} label="Transaction reference" errorMessage={fieldErrors.reference_number} data-finance-field="reference_number" maxLength={MAX_FINANCE_REFERENCE_LENGTH} value={form.reference_number} onChange={(event) => setTransactionField('reference_number', event.target.value)} />
+                                <DatePicker id="edit-date" disabled={Boolean(initialTransaction.transfer_id)} label="Date" required errorMessage={fieldErrors.transaction_date} data-finance-field="transaction_date" max={getLocalFinanceDate()} value={form.transaction_date} onChange={(value) => setTransactionField('transaction_date', value)} />
                                 <Textarea id="edit-notes" label="Notes" errorMessage={fieldErrors.notes} data-finance-field="notes" maxLength={MAX_FINANCE_NOTES_LENGTH} value={form.notes} onChange={(event) => setTransactionField('notes', event.target.value)} />
                             </div>
-                            <div className="mt-5 flex flex-wrap justify-end gap-2">
-                                <Link href="/finance/transactions" className="btn-secondary">
-                                    Cancel
-                                </Link>
-                                <Button type="submit" isLoading={isSaving} disabled={isSaving}>
-                                    Save changes
-                                </Button>
-                            </div>
+                            {initialSplit && <section aria-labelledby="split-payments-heading" className="mt-5 space-y-4 border-t border-border-default pt-5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h2 id="split-payments-heading" className="text-base font-bold">Split payments</h2>
+                                    <Link href={financeSplitHref(initialTransaction.id)} className="btn-secondary">Manage split</Link>
+                                </div>
+                                <FinanceSplitFields payment={initialSplit.payment} amount={form.amount} parts={parts} setParts={setParts} disabled={isSaving || splitStale} />
+                                {splitError && <p role="alert" className="text-sm text-error">{splitError}</p>}
+                                {splitStale && <Button type="button" variant="secondary" onClick={() => router.refresh()}>Reload transaction</Button>}
+                            </section>}
+                            {initialSplit ? <div className="mt-5 flex flex-wrap justify-end gap-2">
+                                    <Link href="/finance/transactions" className="btn-secondary">
+                                        Cancel
+                                    </Link>
+                                    <Button type="submit" isLoading={isSaving} disabled={isSaving || splitStale || Boolean(initialSplit && !splitDraftBalances(parts, form.amount))}>
+                                        Save changes
+                                    </Button>
+                            </div> : <FinanceTransferLink kind="transaction" id={initialTransaction.id} transfer={initialTransaction.transfer} disabled={isSaving} onBusyChange={setIsSaving}
+                                blockedReason={!initialTransaction.transfer_id && form && JSON.stringify(form) !== JSON.stringify(createFinanceTransactionEditForm(initialTransaction)) ? 'Save your changes before linking a transfer.' : undefined}
+                                onChanged={() => router.refresh()} actions={<>
+                                    <Link href="/finance/transactions" className="btn-secondary">
+                                        Cancel
+                                    </Link>
+                                    <Button type="submit" isLoading={isSaving} disabled={isSaving}>
+                                        Save changes
+                                    </Button>
+                            </>} />}
                         </Card>
                     </form>
                 ) : null}

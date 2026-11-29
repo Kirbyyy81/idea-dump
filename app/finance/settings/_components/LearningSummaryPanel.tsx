@@ -1,6 +1,5 @@
-import { Card } from '@/components/atoms/Card';
+import { formatDateTime } from '@/lib/utils';
 import { Button } from '@/components/atoms/Button';
-import { SparkleDoodleIcon } from '@/components/atoms/DoodleIcons';
 import { InlineLoadingState } from '@/components/molecules/InlineLoadingState';
 import type { FinanceLearningSummary, FinanceShadowRulesSummary } from '@/lib/types';
 import { financeTemplateFieldLabels as fieldLabels } from '@/lib/finance/shadowRules';
@@ -13,25 +12,18 @@ interface LearningSummaryPanelProps {
     onRefresh?: () => void;
 }
 
-function formatRunTime(value: string) {
-    return new Intl.DateTimeFormat(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(new Date(value));
-}
-
 function formatPercentage(value: number | null) {
     return value == null ? 'Not measured' : `${Math.round(value * 100)}%`;
 }
 
 export function LearningSummaryPanel({ isLoading, summary, shadowRules, onRefresh }: LearningSummaryPanelProps) {
     return (
-        <Card className="overflow-hidden p-0">
-            <div className="flex items-center gap-2 border-b border-border-default px-5 py-4">
-                <SparkleDoodleIcon size={17} className="text-accent-apricot" />
-                <h2 className="text-base font-bold">Learning</h2>
-                {onRefresh ? <Button className="ml-auto" variant="ghost" disabled={isLoading} onClick={onRefresh}>Refresh learning status</Button> : null}
-            </div>
+        <>
+            {onRefresh ? (
+                <div className="flex justify-end px-4 pt-3 sm:px-5">
+                    <Button variant="ghost" disabled={isLoading} onClick={onRefresh}>Refresh learning status</Button>
+                </div>
+            ) : null}
             {isLoading ? <InlineLoadingState label="Loading learning status..." /> : null}
             {!isLoading && summary.availability === 'unavailable' ? (
                 <p className="px-5 py-4 text-sm text-error" role="status">
@@ -45,7 +37,7 @@ export function LearningSummaryPanel({ isLoading, summary, shadowRules, onRefres
                 <div className="space-y-5 px-5 py-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm text-text-secondary">
-                            Last completed <time dateTime={summary.latest_run.finished_at}>{formatRunTime(summary.latest_run.finished_at)}</time>
+                            Last completed <time dateTime={summary.latest_run.finished_at}>{formatDateTime(summary.latest_run.finished_at)}</time>
                         </p>
                         <span className={summary.latest_run.status === 'succeeded'
                             ? 'rounded-full bg-bg-subtle px-2 py-1 text-xs font-semibold text-success'
@@ -87,6 +79,6 @@ export function LearningSummaryPanel({ isLoading, summary, shadowRules, onRefres
                 </div>
             ) : null}
             {!isLoading ? <ShadowRulesList summary={shadowRules ?? { availability: 'unavailable' }} /> : null}
-        </Card>
+        </>
     );
 }
