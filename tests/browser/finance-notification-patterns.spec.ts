@@ -94,10 +94,10 @@ for (const completed of [true,false]) {
   if (!completed) await page.getByLabel('Notes', { exact: true }).fill('Keep this draft');
   await page.getByRole('button',{name:'Retry and add if complete',exact:true}).click();
   if(completed) {
-   await expect(page.getByRole('status')).toHaveText('1 added. 0 still need review.');
+   await expect(page.getByRole('status')).toHaveText('Reviewed 1. Added 1.');
    await expect(page.getByRole('button',{name:'Retry and add if complete',exact:true})).toHaveCount(0);
   } else {
-   await expect(page.getByRole('status')).toHaveText('0 added. 1 still need review.');
+   await expect(page.getByRole('status')).toHaveText('Reviewed 1. Added 0.');
    await expect(page.getByRole('button',{name:'Retry and add if complete',exact:true})).toBeVisible();
    await expect(page.getByLabel('Notes', { exact: true })).toHaveValue('Keep this draft');
    await expect(page.getByRole('spinbutton', { name: 'Amount' })).toHaveValue('');
@@ -138,10 +138,11 @@ test('queue retry checks all items in order, including screenshots, and keeps fa
  await expect(page.getByRole('button', { name: 'Retry rules', exact: true })).toHaveCount(0);
  await retry.click();
  await expect(retry).toBeDisabled();
- await expect(page.getByText('Retrying review queue: 0 of 3 checked.')).toBeVisible();
+ await expect(page.getByRole('status')).toHaveCount(0);
  await expect.poll(() => attempts).toEqual([added.id]);
  releaseFirst();
- await expect(page.getByRole('status')).toHaveText('1 added. 1 still need review. 1 could not be retried.');
+ await expect(page.getByRole('status')).toHaveText('Reviewed 2. Added 1.');
+ await expect(page.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
  expect(attempts).toEqual([added.id, failed.id, duplicate.id]);
  await expect(page.getByRole('button', { name: /Trip shop/ })).toHaveCount(0);
  await expect(page.getByRole('button', { name: /Offline shop/ })).toHaveAttribute('aria-pressed', 'true');

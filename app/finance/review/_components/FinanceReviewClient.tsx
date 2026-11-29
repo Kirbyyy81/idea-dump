@@ -128,30 +128,13 @@ interface FinanceReviewClientProps {
     today: string;
 }
 
-interface QueueRetryProgress {
-    checked: number;
-    total: number;
-    added: number;
-    remaining: number;
-    failed: number;
-    running: boolean;
-}
-
-function queueRetryMessage(progress: QueueRetryProgress) {
-    if (progress.running) return `Retrying review queue: ${progress.checked} of ${progress.total} checked.`;
-    const parts = [`${progress.added} added.`, `${progress.remaining} still need review.`];
-    if (progress.failed) parts.push(`${progress.failed} could not be retried.`);
-    if (progress.checked < progress.total) parts.push(`${progress.total - progress.checked} not checked.`);
-    return parts.join(' ');
-}
-
 export function FinanceReviewClient({
     initialCandidates,
     initialFailedIntakes,
     initialSelectedId,
     today,
 }: FinanceReviewClientProps) {
-    const { showError, showSuccess } = useAlert();
+    const { showError, showSuccess, showSuccessToast } = useAlert();
     const router = useRouter();
     const {
         sources,
@@ -178,12 +161,11 @@ export function FinanceReviewClient({
         Boolean(initialSelected && !initialSelected.payload.transaction_date)
     );
     const [isSaving, setIsSaving] = useState(false);
-    const [queueRetry, setQueueRetry] = useState<QueueRetryProgress | null>(null);
+    const [isRetryingQueue, setIsRetryingQueue] = useState(false);
     const [fieldErrors, setFieldErrors] = useState<FinanceFieldErrors>({});
     const [isRefreshing, startRefresh] = useTransition();
     const pendingDraftRef = useRef<PendingReviewDraft | null>(null);
     const mutationInProgress = useRef(false);
-    const isRetryingQueue = queueRetry?.running ?? false;
     const selected = candidates.find((candidate) => candidate.id === selectedId) || null;
 
     useEffect(() => {
@@ -278,7 +260,6 @@ export function FinanceReviewClient({
             if (normalizedAmount === null) return;
         }
         setFieldErrors({});
-        setQueueRetry(null);
         mutationInProgress.current = true;
         setIsSaving(true);
         let attemptedForm = form;
@@ -381,16 +362,13 @@ export function FinanceReviewClient({
     const retryQueue = async () => {
         if (mutationInProgress.current || isRefreshing || !candidates.length) return;
         mutationInProgress.current = true;
-        const progress: QueueRetryProgress = {
-            checked: 0, total: candidates.length, added: 0, remaining: 0, failed: 0, running: true,
-        };
+        let added = 0;
         const results = new Map<string, FinanceReviewCandidate | null>();
         const headers = { 'Content-Type': 'application/json', [FINANCE_TIME_ZONE_HEADER]: getFinanceTimeZone() };
-        setQueueRetry({ ...progress });
+        setIsRetryingQueue(true);
         try {
             // Use the existing owner-scoped Retry path and let each save settle before the next duplicate check.
             for (const candidate of candidates) {
-                let stop = false;
                 try {
                     const response = await financeApiRequest<{ data?: FinanceReviewCandidate; success?: boolean }>('/api/finance/review', {
                         method: 'POST',
@@ -399,20 +377,13 @@ export function FinanceReviewClient({
                     });
                     if (response.data?.id === candidate.id) {
                         results.set(candidate.id, response.data);
-                        progress.remaining++;
                     } else if (response.success === true) {
                         results.set(candidate.id, null);
-                        progress.added++;
-                    } else {
-                        progress.failed++;
+                        added++;
                     }
                 } catch (error) {
-                    progress.failed++;
-                    stop = error instanceof FinanceApiError && (error.status === 401 || error.status === 403);
+                    if (error instanceof FinanceApiError && (error.status === 401 || error.status === 403)) break;
                 }
-                progress.checked++;
-                setQueueRetry({ ...progress });
-                if (stop) break;
             }
         } finally {
             const refreshed = selected && results.get(selected.id);
@@ -439,8 +410,9 @@ export function FinanceReviewClient({
             setSelectedId(current => results.get(current) === null
                 ? candidates.find(candidate => results.get(candidate.id) !== null)?.id ?? ''
                 : current);
-            setQueueRetry({ ...progress, running: false });
+            setIsRetryingQueue(false);
             mutationInProgress.current = false;
+            showSuccessToast(`Reviewed ${results.size}. Added ${added}.`);
         }
     };
 
@@ -452,9 +424,6 @@ export function FinanceReviewClient({
             </Button> : undefined
         }>
             <div className="mx-auto max-w-7xl">
-                {queueRetry && <p role="status" className="mb-4 text-sm text-text-secondary">
-                    {queueRetryMessage(queueRetry)}
-                </p>}
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
                     <section className="border border-border-default bg-bg-surface">
                         {isRefreshing && <span className="sr-only" role="status">Refreshing review queue...</span>}
