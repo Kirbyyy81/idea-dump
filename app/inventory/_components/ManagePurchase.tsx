@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/atoms/Button';
 import { Select } from '@/components/atoms/Select';
 import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
@@ -17,9 +17,18 @@ type Props = {
     onClose: () => void;
 };
 
-export function MergePurchase({ purchase, data, save, onClose, canLinkFinance }: Props & { canLinkFinance: boolean }) {
-    const { busy, error, run } = useInventoryAction(save);
+export function MergePurchaseForm({ purchase, data, canLinkFinance, busy, error, onBack, onMerge }: {
+    purchase: InventoryReceipt;
+    data: InventoryData;
+    canLinkFinance: boolean;
+    busy: boolean;
+    error: string;
+    onBack: () => void;
+    onMerge: (source: InventoryReceipt) => void;
+}) {
     const [sourceId, setSourceId] = useState('');
+    const heading = useRef<HTMLHeadingElement>(null);
+    useEffect(() => { heading.current?.focus(); }, []);
     const candidates = inventoryReceipts(data).filter((receipt) => receipt.id !== purchase.id &&
         receipt.kind === purchase.kind && receipt.purchased_on === purchase.purchased_on && receipt.currency === purchase.currency);
     const source = candidates.find((receipt) => receipt.id === sourceId);
@@ -42,32 +51,29 @@ export function MergePurchase({ purchase, data, save, onClose, canLinkFinance }:
         };
     });
 
-    return <FormDialog title="Merge purchases" onClose={onClose} busy={busy}>
-        <form className="space-y-4" onSubmit={(event) => {
-            event.preventDefault();
-            if (!source || conflict || needsFinance || lineCount > 50) return;
-            void run({ action: 'merge_purchases', payload: {
-                receipt_id: purchase.id, revision: purchase.revision,
-                source_receipt_id: source.id, source_revision: source.revision,
-            } }, onClose);
-        }}>
-            <InventoryErrorNotice error={error} />
-            <p className="text-sm text-text-secondary">
-                Move items into the selected receipt from {inventoryDateLabel(purchase.purchased_on)}{purchase.order_reference ? ` · ${purchase.order_reference}` : ''}.
-                {' '}The other receipt will disappear. Stock and usage history stay with their items.
-            </p>
-            {options.length > 0
-                ? <Select label="Purchase to merge into this receipt" value={sourceId} onChange={setSourceId} options={options} disabled={busy} placeholder="Select a purchase" />
-                : <p className="text-sm text-text-secondary">No other receipts have the same date and stock source.</p>}
-            {source && <p className="text-sm text-text-secondary">{lineCount} lines in the merged receipt.</p>}
-            {conflict && <p className="text-sm text-error" role="alert">Resolve the conflicting order details or Finance links before merging.</p>}
-            {needsFinance && <p className="text-sm text-error" role="alert">Finance access is required to merge receipts linked to an expense.</p>}
-            {lineCount > 50 && <p className="text-sm text-error" role="alert">A merged purchase can have up to 50 lines.</p>}
-            <div className="flex justify-end">
-                <Button type="submit" isLoading={busy} disabled={!source || conflict || needsFinance || lineCount > 50}>Merge purchases</Button>
-            </div>
-        </form>
-    </FormDialog>;
+    const blocked = !source || conflict || needsFinance || lineCount > 50;
+    return <form className="space-y-4" onSubmit={(event) => {
+        event.preventDefault();
+        if (!blocked) onMerge(source);
+    }}>
+        <h3 ref={heading} tabIndex={-1} className="font-semibold">Merge purchases</h3>
+        <InventoryErrorNotice error={error} />
+        <p className="text-sm text-text-secondary">
+            Move items into the selected receipt from {inventoryDateLabel(purchase.purchased_on)}{purchase.order_reference ? ` · ${purchase.order_reference}` : ''}.
+            {' '}The other receipt will disappear. Stock and usage history stay with their items.
+        </p>
+        {options.length > 0
+            ? <Select label="Purchase to merge into this receipt" value={sourceId} onChange={setSourceId} options={options} disabled={busy} placeholder="Select a purchase" />
+            : <p className="text-sm text-text-secondary">No other receipts have the same date and stock source.</p>}
+        {source && <p className="text-sm text-text-secondary">{lineCount} lines in the merged receipt.</p>}
+        {conflict && <p className="text-sm text-error" role="alert">Resolve the conflicting order details or Finance links before merging.</p>}
+        {needsFinance && <p className="text-sm text-error" role="alert">Finance access is required to merge receipts linked to an expense.</p>}
+        {lineCount > 50 && <p className="text-sm text-error" role="alert">A merged purchase can have up to 50 lines.</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={busy} onClick={onBack}>Back to edit</Button>
+            <Button type="submit" isLoading={busy} disabled={blocked}>Merge purchases</Button>
+        </div>
+    </form>;
 }
 
 export function DeletePurchase({ purchase, data, save, onClose }: Props) {

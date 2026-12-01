@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
@@ -9,8 +9,16 @@ import { useInventoryAction, type InventorySave } from '@/lib/inventory/core/cli
 import { inventoryToday, money, quantityText } from '@/lib/inventory/core/values';
 import { InventoryDate, InventoryErrorNotice } from './fields';
 import { PurchaseOrderFields } from './PurchaseOrderFields';
+import { MergePurchaseForm } from './ManagePurchase';
 
-export function EditPurchase({ purchase, data, save, onClose, expense }: { purchase: InventoryReceipt; data: InventoryData; save: InventorySave; onClose: () => void; expense?: InventoryExpense }) {
+export function EditPurchase({ purchase, data, save, onClose, expense, canLinkFinance }: {
+    purchase: InventoryReceipt;
+    data: InventoryData;
+    save: InventorySave;
+    onClose: () => void;
+    expense?: InventoryExpense;
+    canLinkFinance: boolean;
+}) {
     const items = data.purchases.filter((item) => item.receipt_id === purchase.id);
     const [kind, setKind] = useState(purchase.kind);
     const [purchasedOn, setPurchasedOn] = useState(purchase.purchased_on ?? '');
@@ -18,8 +26,26 @@ export function EditPurchase({ purchase, data, save, onClose, expense }: { purch
         store_name: purchase.store_name ?? null, order_reference: purchase.order_reference ?? null, notes: purchase.notes ?? null,
     }));
     const [lines, setLines] = useState(items.map((item) => ({ purchase_id: item.id, quantity: item.purchased_quantity, total_paid: expense && items.length === 1 ? Number(expense.amount) : item.total_paid })));
+    const [merging, setMerging] = useState(false);
+    const mergeButton = useRef<HTMLButtonElement>(null);
     const { busy, error, run } = useInventoryAction(save);
     const invalidStock = lines.some((line, index) => items[index].unopened_units + line.quantity * items[index].snapshot.pack_quantity - items[index].original_units < 0);
+    const hasChanges = kind !== purchase.kind || purchasedOn !== (purchase.purchased_on ?? '')
+        || (['store_name', 'order_reference', 'notes'] as const).some(field => (order[field]?.trim() || null) !== (purchase[field] ?? null))
+        || lines.some((line, index) => line.quantity !== items[index].purchased_quantity || line.total_paid !== items[index].total_paid);
+
+    if (merging) return <FormDialog title="Edit purchase" onClose={onClose} busy={busy}>
+        <MergePurchaseForm purchase={purchase} data={data} canLinkFinance={canLinkFinance} busy={busy} error={error}
+            onBack={() => {
+                setMerging(false);
+                requestAnimationFrame(() => mergeButton.current?.focus());
+            }}
+            onMerge={(source) => void run({ action: 'merge_purchases', payload: {
+                receipt_id: purchase.id, revision: purchase.revision,
+                source_receipt_id: source.id, source_revision: source.revision,
+            } }, () => setMerging(false))} />
+    </FormDialog>;
+
     return <FormDialog title="Edit purchase" onClose={onClose} busy={busy}>
         <form className="space-y-5" onSubmit={(event) => {
             event.preventDefault();
@@ -38,6 +64,11 @@ export function EditPurchase({ purchase, data, save, onClose, expense }: { purch
                     <InventoryDate label="Purchase date" value={purchasedOn} onChange={setPurchasedOn} optional={kind === 'existing'} />
                 </div>
                 <PurchaseOrderFields details={order} onChange={setOrder} />
+                {!expense && <div className="flex flex-wrap items-center gap-2">
+                    <Button ref={mergeButton} type="button" variant="secondary" disabled={hasChanges}
+                        onClick={() => setMerging(true)}>Merge purchases</Button>
+                    {hasChanges && <p className="text-sm text-text-secondary">Save your changes before merging.</p>}
+                </div>}
                 {lines.map((line, index) => {
                     const item = items[index];
                     const remaining = item.unopened_units + line.quantity * item.snapshot.pack_quantity - item.original_units;

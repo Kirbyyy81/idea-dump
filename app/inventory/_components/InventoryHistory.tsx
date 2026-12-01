@@ -22,14 +22,13 @@ export function UsageHistory({ data, productId, onAction }: { data: InventoryDat
         })}
     </div>;
 }
-export function PurchaseHistory({ data, productId, purchaseDate, canLinkFinance, onLink, onEdit, onMerge, onDelete }: {
+export function PurchaseHistory({ data, productId, purchaseDate, canLinkFinance, onLink, onEdit, onDelete }: {
     data: InventoryData;
     productId?: string;
     purchaseDate: string;
     canLinkFinance: boolean;
     onLink: (purchase: InventoryReceipt) => void;
     onEdit: (purchase: InventoryReceipt) => void;
-    onMerge: (purchase: InventoryReceipt) => void;
     onDelete: (purchase: InventoryReceipt) => void;
 }) {
     const itemsByReceipt = new Map<string, InventoryPurchase[]>();
@@ -53,18 +52,17 @@ export function PurchaseHistory({ data, productId, purchaseDate, canLinkFinance,
         {receipts.map(({ purchase, items, visibleItems }) => (
             <PurchaseHistoryRow key={`${productId ?? 'all'}:${purchase.id}`} purchase={purchase} items={items} visibleItems={visibleItems}
                 onEdit={() => onEdit(purchase)} onLink={canLinkFinance ? () => onLink(purchase) : undefined}
-                onMerge={() => onMerge(purchase)} onDelete={() => onDelete(purchase)} />
+                onDelete={() => onDelete(purchase)} />
         ))}
     </div>;
 }
 
-function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onMerge, onDelete }: {
+function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onDelete }: {
     purchase: InventoryReceipt;
     items: InventoryPurchase[];
     visibleItems: InventoryPurchase[];
     onEdit: () => void;
     onLink?: () => void;
-    onMerge: () => void;
     onDelete: () => void;
 }) {
     const [expanded, setExpanded] = useState(false);
@@ -108,7 +106,6 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onM
             <ActionMenu portal label="Purchase actions" items={[
                 { label: 'Edit purchase', onSelect: onEdit },
                 ...(onLink ? [{ label: purchase.finance_transaction_id ? 'Change Finance link' : 'Link Finance expense', onSelect: onLink }] : []),
-                { label: 'Merge purchases', onSelect: onMerge },
                 { label: 'Delete purchase', onSelect: onDelete },
             ]} />
         </div>
