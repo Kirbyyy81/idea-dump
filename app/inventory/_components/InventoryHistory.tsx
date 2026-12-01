@@ -72,9 +72,6 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onD
     const order = [purchase.store_name, purchase.order_reference].filter(Boolean).join(' · ');
     const knownPrices = items.flatMap((item) => item.total_paid === null ? [] : [item.total_paid]);
     const total = knownPrices.reduce((sum, price) => sum + price, 0);
-    const lineCount = visibleItems.length === items.length
-        ? `${items.length} ${items.length === 1 ? 'line' : 'lines'}`
-        : `${visibleItems.length} of ${items.length} lines`;
 
     return <section className="rounded-lg border border-border-default bg-bg-surface">
         <div className="flex items-center gap-1 pr-1 sm:pr-2">
@@ -88,18 +85,15 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onD
                         setExpanded((open) => !open);
                         onEdit();
                     }}
-                    className="flex min-h-14 w-full select-none items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-strong sm:gap-3">
+                    className="flex min-h-14 w-full cursor-pointer select-none items-center gap-2 rounded-md px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-strong sm:gap-3">
                     <ChevronDown size={16} aria-hidden="true" className={`shrink-0 ${expanded ? 'rotate-180' : ''}`} />
                     <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">{title} · {date}</span>
                         {order && <span className="block break-words text-xs font-medium">{order}</span>}
-                        <span className="block text-xs font-normal text-text-secondary">{lineCount}</span>
                     </span>
                     <span className="text-right">
                         <span className="block text-sm font-semibold tabular-nums">{knownPrices.length ? money(total) : 'Price unknown'}</span>
-                        {knownPrices.length > 0 && <span className="block text-xs font-normal text-text-secondary">
-                            {knownPrices.length === items.length ? 'Receipt total' : 'Known total'}
-                        </span>}
+                        {knownPrices.length > 0 && knownPrices.length < items.length && <span className="block text-xs font-normal text-text-secondary">Known total</span>}
                     </span>
                 </button>
             </h3>
