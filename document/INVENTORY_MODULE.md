@@ -188,7 +188,7 @@ Validation passed: 745 application tests including 63 Inventory tests, the popul
 
 ## Stock duration cells show numeric days, 26 October 2026
 
-The shelf heading is Stock lasts (approx.). Cells contain only numeric estimates, or No estimate yet when unavailable. The usage calculation and its detailed basis are unchanged; a zero estimate is only the existing calculated result, never a replacement for missing history.
+The shelf table heading is Stock lasts (approx.). Cells show the numeric estimate or `-` when unavailable. A zero estimate is a calculated result.
 
 ## Product deletion rollout, 28 October 2026
 
