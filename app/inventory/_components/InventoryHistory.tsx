@@ -22,9 +22,10 @@ export function UsageHistory({ data, productId, onAction }: { data: InventoryDat
         })}
     </div>;
 }
-export function PurchaseHistory({ data, productId, canLinkFinance, onLink, onEdit, onMerge, onDelete }: {
+export function PurchaseHistory({ data, productId, purchaseDate, canLinkFinance, onLink, onEdit, onMerge, onDelete }: {
     data: InventoryData;
     productId?: string;
+    purchaseDate: string;
     canLinkFinance: boolean;
     onLink: (purchase: InventoryReceipt) => void;
     onEdit: (purchase: InventoryReceipt) => void;
@@ -38,12 +39,15 @@ export function PurchaseHistory({ data, productId, canLinkFinance, onLink, onEdi
         else itemsByReceipt.set(item.receipt_id, [item]);
     }
     const receipts = inventoryReceipts(data).flatMap((purchase) => {
+        if (purchaseDate && purchase.purchased_on !== purchaseDate) return [];
         const items = itemsByReceipt.get(purchase.id) ?? [];
         const visibleItems = productId ? items.filter((item) => item.product_id === productId) : items;
         return visibleItems.length ? [{ purchase, items, visibleItems }] : [];
     });
 
-    if (!receipts.length) return <p className="text-sm text-text-secondary">No purchases recorded yet.</p>;
+    if (!receipts.length) return <p className="text-sm text-text-secondary">
+        {productId || purchaseDate ? 'No purchases match your filters.' : 'No purchases recorded yet.'}
+    </p>;
 
     return <div className="space-y-2">
         {receipts.map(({ purchase, items, visibleItems }) => (

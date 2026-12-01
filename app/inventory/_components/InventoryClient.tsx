@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { LayoutGrid, List, Package, Plus } from 'lucide-react';
 import { AppShell } from '@/components/organisms/AppShell';
 import { Button } from '@/components/atoms/Button';
+import { DatePicker } from '@/components/atoms/DatePicker';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { FormDialog } from '@/components/molecules/FormDialog';
@@ -12,6 +13,7 @@ import { Toast } from '@/components/molecules/Toast';
 import type { InventoryData, InventoryMutation, InventoryReceipt, InventoryExpense, InventoryProduct } from '@/lib/types';
 import { inventoryRequest } from '@/lib/inventory/core/client';
 import { productStock, quantityText } from '@/lib/inventory/core/values';
+import { normalizeDate } from '@/shared/date';
 import { ProductForm } from './ProductForm';
 import { DeleteProduct } from './DeleteProduct';
 import { ReceiveCart } from './ReceiveCart';
@@ -80,6 +82,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
     const router = useRouter();
     const searchParams = useSearchParams();
     const productId = searchParams.get('product') || undefined;
+    const purchaseDate = view === 'purchases' ? normalizeDate(searchParams.get('date')) ?? '' : '';
     const selectedProduct = data.products.find((product) => product.id === productId);
     const [search, setSearch] = useState(''); const [category, setCategory] = useState(''); const [subcategory, setSubcategory] = useState('');
     const [dialog, setDialog] = useState<Dialog | null>(() => view === 'shelf' && productId ? { type: 'detail', id: productId } : null);
@@ -144,6 +147,13 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
     };
     const action = (choice: StockActionChoice) => setDialog({ type: 'stock', choice });
     const link = (purchase: InventoryReceipt) => setDialog({ type: 'finance', purchase });
+    const updateHistoryFilter = (name: 'product' | 'date', value: string) => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (value) params.set(name, value);
+        else params.delete(name);
+        const query = params.toString();
+        router.replace(`/inventory/${view}${query ? `?${query}` : ''}`, { scroll: false });
+    };
     return <AppShell pageTitle={view === 'shelf' ? 'Inventory' : view === 'purchases' ? 'Purchases' : view === 'usage' ? 'Usage history' : 'Price checker'} contentClassName="p-4 md:p-6" headerClassName="flex-row items-center justify-between gap-3" headerAction={view !== 'price-check' ? <Button className="whitespace-nowrap" icon={<Plus size={16} />} onClick={() => setDialog({ type: 'cart' })}>Add stock</Button> : undefined}>
         <div className="space-y-5">
             {view === 'shelf' && <>
@@ -185,12 +195,14 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
             </>}
             {(view === 'purchases' || view === 'usage') && <div className="flex flex-wrap items-end gap-3">
                 <Select label="Product" value={productId ?? ''} options={[{ value: '', label: 'All products' }, ...data.products.map((product) => ({ value: product.id, label: product.name }))]}
-                    onChange={(id) => router.replace(`/inventory/${view}${id ? `?product=${encodeURIComponent(id)}` : ''}`, { scroll: false })} className="w-full sm:w-72" />
+                    onChange={(id) => updateHistoryFilter('product', id)} className="w-full sm:w-72" />
+                {view === 'purchases' && <DatePicker label="Purchase date" ariaLabel="Purchase date" placeholder="All dates"
+                    clearable value={purchaseDate} onChange={(date) => updateHistoryFilter('date', date)} className="w-full sm:w-56" />}
                 {selectedProduct && <Link className="btn-secondary" href={`/inventory?product=${encodeURIComponent(selectedProduct.id)}`}>Back to product</Link>}
                 {productId && !selectedProduct && <p className="text-sm text-text-secondary">Product unavailable. Choose another product to view its history.</p>}
             </div>}
             {view === 'price-check' && <PriceCheck key={productId ?? 'manual'} data={data} initialProductId={productId} />}
-            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} canLinkFinance={canLinkFinance} onLink={link}
+            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} purchaseDate={purchaseDate} canLinkFinance={canLinkFinance} onLink={link}
                 onEdit={(purchase) => setDialog({ type: 'edit_purchase', purchase })}
                 onMerge={(purchase) => setDialog({ type: 'merge_purchases', purchase })}
                 onDelete={(purchase) => setDialog({ type: 'delete_purchase', purchase })} />}

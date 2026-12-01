@@ -255,6 +255,42 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     expect(commands).toEqual([]);
 });
 
+test('filters purchases by a calendar day and product and restores all dates when cleared', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-10-02T12:00:00+08:00'));
+    const fixture = structuredClone(inventoryFixture);
+    Object.assign(fixture.purchases.find(item => item.id === id.oldBatch)!, { kind: 'existing', purchased_on: null });
+    const { commands } = await setup(page, fixture);
+    await page.getByRole('link', { name: 'Purchases', exact: true }).click();
+    const dateFilter = page.getByRole('button', { name: /^Purchase date,/ });
+    const calendar = page.getByRole('dialog', { name: /^Choose Purchase date/ });
+    const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
+    const undated = page.getByRole('button', { name: /^Existing stock · Date unknown/ });
+    await expect(dateFilter).toHaveText('All dates');
+    await expect(undated).toBeVisible();
+
+    await dateFilter.click();
+    await calendar.getByRole('button', { name: 'Thursday, 1 October 2026', exact: true }).click();
+    await expect(receipt).toBeVisible();
+    await expect(undated).toHaveCount(0);
+    await choose(page, 'Product', 'Tissues');
+    await expect(receipt).toContainText('1 of 3 lines');
+    await page.reload();
+    await expect(dateFilter).toHaveText('01 Oct 2026');
+    await expect(receipt).toContainText('1 of 3 lines');
+
+    await dateFilter.click();
+    await calendar.getByRole('button', { name: 'Friday, 2 October 2026', exact: true }).click();
+    await expect(page.getByText('No purchases match your filters.')).toBeVisible();
+    await dateFilter.click();
+    await calendar.getByRole('button', { name: 'Clear Purchase date', exact: true }).click();
+    await expect(dateFilter).toHaveText('All dates');
+    await expect(receipt).toContainText('1 of 3 lines');
+    await expect(page).toHaveURL(new RegExp(`/inventory/purchases\\?product=${id.tissues}$`));
+    await choose(page, 'Product', 'All products');
+    await expect(undated).toBeVisible();
+    expect(commands).toEqual([]);
+});
+
 test('records order details and permits a freebie despite a recent variant match', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-10-02T12:00:00+08:00'));
     const { commands } = await setup(page);
