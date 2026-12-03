@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getFinanceRuleSettings, updateFinanceRuleForUser, deleteFinanceRuleForUser } from '@/lib/finance/core/service';
+import { createFinanceRuleForUser, getFinanceRuleSettings, updateFinanceRuleForUser, deleteFinanceRuleForUser } from '@/lib/finance/core/service';
+import type { FinanceRuleInput } from '@/lib/finance/core/schemas';
 
 const mocks = vi.hoisted(() => ({
     listFinanceRules: vi.fn(), findFinanceRule: vi.fn(), updateFinanceRule: vi.fn(), deleteFinanceRule: vi.fn(), getFinanceLearningSummary: vi.fn(),
     listFinanceShadowRules: vi.fn(), listFinanceShadowRuleSources: vi.fn(),
+    createFinanceRule: vi.fn(), getOwnedFinanceSource: vi.fn(), getOwnedFinanceCategory: vi.fn(),
 }));
 vi.mock('@/lib/finance/core/repository', async (original) => ({
     ...await original<typeof import('@/lib/finance/core/repository')>(), ...mocks,
@@ -14,6 +16,55 @@ beforeEach(() => {
     mocks.listFinanceRules.mockResolvedValue({ data: [], error: null });
     mocks.getFinanceLearningSummary.mockResolvedValue({ data: { availability: 'never_run' }, error: null });
     mocks.listFinanceShadowRules.mockResolvedValue({ data: [], count: 0, error: null });
+});
+
+describe('owned screenshot rule settings', () => {
+    const input: FinanceRuleInput = {
+        name: 'Rail fares', match_type: 'screenshot_text', pattern: 'Transaction Type Usage', screenshot_markers: ['40_KVMRT'],
+        merchant_name: 'Rapid KL', source_id: 'card', category_id: 'transport', direction: 'expense', priority: 100,
+    };
+    const saved = { ...input, source: 'screenshot', is_active: true, id: 'rail' };
+
+    beforeEach(() => {
+        mocks.getOwnedFinanceSource.mockResolvedValue({ is_archived: false });
+        mocks.getOwnedFinanceCategory.mockResolvedValue({ is_archived: false });
+        mocks.createFinanceRule.mockResolvedValue({ data: saved, error: null });
+        mocks.findFinanceRule.mockResolvedValue({ data: saved, error: null });
+        mocks.updateFinanceRule.mockResolvedValue({ data: saved, error: null });
+    });
+
+    it('stores screenshot-specific results after checking scope and ownership', async () => {
+        await expect(createFinanceRuleForUser('verified-user', input)).resolves.toMatchObject({
+            source: 'screenshot', merchant_name: 'Rapid KL', screenshot_markers: ['40_KVMRT'],
+        });
+        expect(mocks.getOwnedFinanceSource).toHaveBeenCalledWith('verified-user', 'card');
+        expect(mocks.getOwnedFinanceCategory).toHaveBeenCalledWith('verified-user', 'transport');
+        expect(mocks.createFinanceRule).toHaveBeenCalledWith('verified-user', { ...input, source: 'screenshot', is_active: true });
+        mocks.getOwnedFinanceSource.mockResolvedValueOnce(null);
+        await expect(createFinanceRuleForUser('verified-user', input)).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('preserves omitted outputs and permits explicit updates without changing where the rule applies', async () => {
+        await updateFinanceRuleForUser('verified-user', { id: 'rail', updates: { is_active: false } });
+        expect(mocks.updateFinanceRule).toHaveBeenCalledWith('verified-user', 'rail', { is_active: false });
+        await updateFinanceRuleForUser('verified-user', { id: 'rail', updates: {
+            screenshot_markers: [], merchant_name: null, source_id: null, category_id: 'other', direction: null,
+        } });
+        expect(mocks.updateFinanceRule).toHaveBeenLastCalledWith('verified-user', 'rail', {
+            screenshot_markers: [], merchant_name: null, source_id: null, category_id: 'other', direction: null,
+        });
+        await expect(updateFinanceRuleForUser('verified-user', { id: 'rail', updates: { match_type: 'keyword' } }))
+            .rejects.toThrow('Create a new rule to change where it applies');
+    });
+
+    it('rejects screenshot-specific fields on a normal rule and requires a result', async () => {
+        await expect(createFinanceRuleForUser('verified-user', { ...input, match_type: 'exact_phrase' }))
+            .rejects.toThrow('Merchant overrides and screenshot markers require a screenshot rule');
+        await expect(createFinanceRuleForUser('verified-user', {
+            ...input, source_id: null, category_id: null, direction: null, merchant_name: null,
+        })).rejects.toThrow('Choose at least one result for this rule');
+        expect(mocks.createFinanceRule).not.toHaveBeenCalled();
+    });
 });
 
 describe('shadow rule failure isolation', () => {
