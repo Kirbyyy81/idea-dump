@@ -10,6 +10,7 @@ out/
 build/
 services/finance-ocr/dist/
 services/finance-ocr/coverage/
+/coverage/
 
 # Environment files
 .env
