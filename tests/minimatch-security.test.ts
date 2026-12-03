@@ -6,7 +6,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const minimatch = require('minimatch') as typeof import('minimatch-engine').minimatch;
+type Match = (path: string, pattern: string) => boolean;
+const minimatch = require('minimatch') as Match & {
+    defaults(options: { nocase: boolean }): Match;
+    Minimatch: new (pattern: string, options: { optimizationLevel: number; braceExpandMax: number }) => { globParts: string[][] };
+};
 
 describe('Patched minimatch dependency', () => {
     it('supports the callable API used by ESLint plugins and named API used by TypeScript ESLint', () => {
@@ -16,9 +20,12 @@ describe('Patched minimatch dependency', () => {
         expect(legacyMatch('app/page.js', '**/*.{ts,tsx}')).toBe(false);
         expect(legacyMatch.defaults({ nocase: true })('PAGE.TSX', '*.tsx')).toBe(true);
 
+        const adapterRequire = createRequire(pluginRequire.resolve('minimatch'));
+        const engineVersion = adapterRequire('minimatch-engine/package.json').version;
         const typescriptRequire = createRequire(require.resolve('@typescript-eslint/typescript-estree'));
-        const modernMatch = typescriptRequire('minimatch') as typeof import('minimatch-engine');
-        expect(typescriptRequire('minimatch/package.json').version).toBe('11.0.1');
+        const modernMatch = typescriptRequire('minimatch') as { minimatch: Match };
+        expect(engineVersion).toBe('11.0.10');
+        expect(typescriptRequire('minimatch/package.json').version).toBe(engineVersion);
         expect(modernMatch.minimatch('app/page.tsx', '**/*.tsx')).toBe(true);
     });
 
