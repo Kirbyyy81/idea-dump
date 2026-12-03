@@ -68,6 +68,7 @@
 
 ## Contribution Rules
 
+- Never create branches with the `codex/` prefix. Use the branch name requested by the user or follow the repository's existing branch naming conventions.
 - Keep changes focused and preserve unrelated working-tree edits.
 - Update a lockfile only when its corresponding dependencies change.
 - Commit each user-requested follow-up change as a new, separate `fix:` commit with a specific message. Do not amend or squash earlier commits unless explicitly requested.
