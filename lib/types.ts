@@ -991,14 +991,16 @@ export interface FinanceRule {
     id: string;
     user_id: string;
     name: string;
-    match_type: 'exact_phrase' | 'merchant_alias' | 'keyword' | 'account_hint';
+    match_type: 'exact_phrase' | 'merchant_alias' | 'keyword' | 'account_hint' | 'screenshot_text';
     pattern: string;
+    screenshot_markers?: string[];
+    merchant_name?: string | null;
     category_id: string | null;
     source_id: string | null;
     direction: FinanceTransactionDirection | null;
     priority: number;
     is_active: boolean;
-    source: 'manual' | 'learning';
+    source: 'manual' | 'learning' | 'screenshot';
     auto_created_at: string | null;
     learning_evidence_count: number | null;
     created_at: string;
@@ -1011,6 +1013,8 @@ export interface FinanceRuleView extends Pick<
     | 'name'
     | 'match_type'
     | 'pattern'
+    | 'screenshot_markers'
+    | 'merchant_name'
     | 'category_id'
     | 'source_id'
     | 'direction'
@@ -1343,6 +1347,8 @@ export type FinanceOcrRule = Pick<
     | 'name'
     | 'match_type'
     | 'pattern'
+    | 'screenshot_markers'
+    | 'merchant_name'
     | 'category_id'
     | 'source_id'
     | 'direction'

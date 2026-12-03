@@ -233,6 +233,16 @@ describe('version 2 remaining fields and observation bounds', () => {
         expect(result.evaluations.every((item) => item.outcome === 'conflict')).toBe(true);
     });
 
+    it('preserves a screenshot merchant override while keeping legacy alias precedence', () => {
+        const text = 'Shop: Shop A';
+        const templates = [v2('merchant', { type: 'same_line_label', label: 'Shop' })];
+        const legacy = applyFinanceCriticalFieldTemplates(text, baseline, sourceId, templates, [], null, ['merchant']);
+        expect(legacy.payload.merchant).toBe('Shop A');
+        const screenshot = applyFinanceCriticalFieldTemplates(text, baseline, sourceId, templates, [], null, ['merchant'], 'unknown', ['merchant', 'payee_name']);
+        expect(screenshot.payload.merchant).toBe(baseline.merchant);
+        expect(screenshot.evaluations[0].outcome).toBe('conflict');
+    });
+
     it('merges notes and recipient reference once', () => {
         const result = applyFinanceCriticalFieldTemplates('Memo: Lunch\nRecipient Ref: Meal', baseline, sourceId, [
             v2('notes', { type: 'same_line_label', label: 'Memo' }),

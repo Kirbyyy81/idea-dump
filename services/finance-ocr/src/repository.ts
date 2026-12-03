@@ -361,10 +361,10 @@ export class SupabaseFinanceRepository implements FinanceRepository, ShareQueueR
                 .limit(1000),
             this.secretClient
                 .from('finance_rules')
-                .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at')
+                .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at, screenshot_markers, merchant_name')
                 .eq('user_id', userId)
                 .eq('is_active', true)
-                .eq('source', 'manual'),
+                .in('source', ['manual', 'screenshot']),
             this.secretClient
                 .from('dim_finance_payees')
                 .select('id, name, normalized_name, is_archived')

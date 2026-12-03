@@ -42,6 +42,26 @@ try {
     const gifts = (await query("insert into public.dim_finance_categories(user_id,name) values($1,'Gifts') returning id", [owner]))[0].id;
     await db.exec('set role service_role');
 
+    const railRule = (await query(`insert into public.finance_rules
+        (user_id,name,source,match_type,pattern,screenshot_markers,merchant_name,source_id,category_id,direction)
+        values($1,'Rail fares','screenshot','screenshot_text','Transaction Type Usage',array['40_KVMRT'],'Rapid KL',$2,$3,'expense')
+        returning id`, [owner, secondSource, dining]))[0].id;
+    const railPayload = () => payload({ merchant: 'Rapid KL', source_id: secondSource, category_id: dining,
+        category_assignment: { origin: 'manual', rule_id: railRule } });
+    const railDraft = await candidate(railPayload());
+    const railSaved = await automatic(railDraft);
+    assert.equal(railSaved.confirmed, true, 'active screenshot rule can confirm a complete screenshot');
+    assert.equal(railSaved.transaction.source_id, secondSource);
+    assert.equal(railSaved.transaction.merchant, 'Rapid KL');
+    assert.equal(await scalar("select finance_private.category_assignment_current($1,$2,'notification') as data", [owner, railDraft.payload]), false,
+        'screenshot rules cannot authorize notification confirmation');
+    const changedMerchant = await candidate(railPayload());
+    await query("update public.finance_rules set merchant_name='Rail operator' where id=$1", [railRule]);
+    assert.equal((await automatic(changedMerchant)).confirmed, false, 'changed screenshot merchant requires a fresh parse');
+    const pausedRail = await candidate({ ...railPayload(), merchant: 'Rail operator' });
+    await query('update public.finance_rules set is_active=false where id=$1', [railRule]);
+    assert.equal((await automatic(pausedRail)).confirmed, false, 'paused rules require a fresh parse');
+
     const initial = await candidate(payload());
     assert.equal(initial.payload.category_id, null);
     const taught = await confirm(initial, dining);

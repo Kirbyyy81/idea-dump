@@ -236,6 +236,7 @@ export function toFinanceRuleView(rule: FinanceRuleWithRelations): FinanceRuleVi
         name: rule.name,
         match_type: rule.match_type,
         pattern: rule.pattern,
+        ...(rule.source === 'screenshot' ? { screenshot_markers: rule.screenshot_markers ?? [], merchant_name: rule.merchant_name ?? null } : {}),
         category_id: rule.category_id || null,
         source_id: rule.source_id || null,
         direction: rule.direction || null,

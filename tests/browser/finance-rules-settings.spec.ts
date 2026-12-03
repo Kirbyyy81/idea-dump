@@ -100,3 +100,61 @@ test('keeps selections and the rule draft when switching sections, then saves th
     await expect(ruleName).toHaveValue('');
     await expect(learned).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('creates, edits and pauses a configurable screenshot rule', async ({ page }) => {
+    const card = { id: '52000000-0000-4000-8000-000000000003', name: 'TnG Card' };
+    const transport = { id: '52000000-0000-4000-8000-000000000004', name: 'Transport' };
+    const toll = { id: 'toll', source: 'manual', name: 'Toll Payment' };
+    let rail: Record<string, unknown> | undefined;
+    await page.route('**/api/finance/reference-data', route => route.fulfill({
+        json: { data: { sources: [...sources, card], categories: [transport] } },
+    }));
+    await page.route('**/api/finance/rules', route => {
+        const request = route.request();
+        if (request.method() === 'POST') {
+            const input = request.postDataJSON();
+            expect(input).toMatchObject({
+                match_type: 'screenshot_text', pattern: 'Transaction Type Usage', screenshot_markers: ['40_KVMRT', 'KJ LINE'],
+                merchant_name: 'Rapid KL', source_id: card.id, category_id: transport.id, direction: 'expense',
+            });
+            rail = { ...input, id: 'rail', source: 'screenshot', is_active: true, created_at: '2026-12-03' };
+            return route.fulfill({ json: { data: rail } });
+        }
+        if (request.method() === 'PUT') {
+            const input = request.postDataJSON();
+            expect(input.id).toBe('rail');
+            rail = { ...rail, ...input };
+            return route.fulfill({ json: { data: rail } });
+        }
+        return route.fulfill({ json: { data: rail ? [toll, rail] : [toll], learning: { availability: 'never_run' } } });
+    });
+    await page.goto('/finance/settings?section=rules');
+    await page.getByRole('button', { name: 'New rule', exact: true }).click();
+    await page.getByRole('textbox', { name: /^Rule name/ }).fill('Rail fares');
+    await page.getByRole('combobox', { name: 'Match type' }).click();
+    await page.getByRole('option', { name: 'Screenshot text', exact: true }).click();
+    await page.getByRole('textbox', { name: /^Required screenshot text/ }).fill('Transaction Type Usage');
+    await page.getByRole('textbox', { name: 'Additional markers' }).fill('40_KVMRT\nKJ LINE');
+    await page.getByRole('textbox', { name: 'Set merchant' }).fill('Rapid KL');
+    for (const [field, option] of [['Set source', 'TnG Card'], ['Set category', 'Transport'], ['Set direction', 'Expense']]) {
+        await page.getByRole('combobox', { name: field, exact: true }).click();
+        await page.getByRole('option', { name: option, exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+    await expect(page.getByText('Rule added', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Edit Rail fares' }).click();
+    await expect(page.getByRole('textbox', { name: 'Set merchant' })).toHaveValue('Rapid KL');
+    await page.getByRole('textbox', { name: 'Additional markers' }).fill('40_KVMRT\nKJ LINE\nPARAMOUNT LRT');
+    await page.getByRole('button', { name: 'Save rule', exact: true }).click();
+    await expect(page.getByText('Rule saved', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const status = page.getByRole('switch', { name: 'Enable Rail fares' });
+    await status.click();
+    await expect(status).toHaveAttribute('aria-checked', 'false');
+    await page.reload();
+    await page.getByRole('button', { name: 'New rule', exact: true }).click();
+    await expect(status).toHaveAttribute('aria-checked', 'false');
+    await page.getByRole('button', { name: 'Edit Rail fares' }).click();
+    await expect(page.getByRole('textbox', { name: 'Additional markers' })).toHaveValue('40_KVMRT\nKJ LINE\nPARAMOUNT LRT');
+});

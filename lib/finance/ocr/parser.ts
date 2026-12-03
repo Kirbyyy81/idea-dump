@@ -9,6 +9,7 @@ import {
     FinanceOcrRule,
     FinanceOcrSource,
     FinanceOcrSourceTemplate,
+    FinanceParserTemplateField,
     FinanceTransactionDirection,
 } from '@/lib/types';
 import { FINANCE_V1_CURRENCY } from '@/lib/finance/core/constants';
@@ -193,10 +194,11 @@ export function parseFinanceText(
     if (sharedReceipt) normalizedText = rytTransactionText(normalizedText);
     const lines = normalizedText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     const normalized = lines.join('\n').toLowerCase();
+    const activeSources = sources.filter((source) => !source.is_archived);
     const sourceDetection = detectFinanceSource(
         normalizedText,
         filename,
-        sources.filter((source) => !source.is_archived),
+        activeSources,
         sourceTemplates,
     );
     const sourceDetectionSignals = [...sourceDetection.signals];
@@ -226,11 +228,15 @@ export function parseFinanceText(
     const parsedMerchant = payload.merchant;
     const inferredSourceId = payload.source_id;
     const inferredDirection = payload.direction;
-    let sourceAssigned = Boolean(inferredSourceId);
+    let ruleAssignedSource = false;
     let categoryAssigned = false;
     let directionAssigned = false;
     let merchantAssigned = false;
-    for (const rule of [...rules].filter((rule) => rule.is_active && rule.source === 'manual').sort(compareFinanceParserRules)) {
+    const screenshotOverrides: FinanceParserTemplateField[] = [];
+    for (const rule of rules.filter(rule => rule.is_active && (rule.source === 'manual' || rule.source === 'screenshot')).sort(compareFinanceParserRules)) {
+        const screenshotRule = rule.source === 'screenshot';
+        const activeTarget = screenshotRule && rule.source_id ? activeSources.find(source => source.id === rule.source_id) : undefined;
+        if (screenshotRule && rule.source_id && !activeTarget) continue;
         if (!financeRuleMatches(rule, normalized, parsedMerchant)) continue;
         if (rule.auto_created_at && rule.source_id && rule.source_id !== inferredSourceId) continue;
         if (rule.auto_created_at && inferredDirection && rule.direction && rule.direction !== inferredDirection) continue;
@@ -242,17 +248,17 @@ export function parseFinanceText(
             categoryAssigned = true;
             categoryMatchedRuleId = rule.id;
         }
-        if (rule.source_id && !sourceAssigned) {
+        if (rule.source_id && !ruleAssignedSource && (screenshotRule || !payload.source_id)) {
             const signaledSourceIds = new Set(sourceDetectionSignals
                 .filter((signal) => signal.kind !== 'learned_source_shadow')
                 .map((signal) => signal.source_id));
-            const canAssignRuleSource = !sourceSignalsConflict && (
+            const canAssignRuleSource = screenshotRule || (!sourceSignalsConflict && (
                 signaledSourceIds.size === 0 || signaledSourceIds.has(rule.source_id)
-            );
+            ));
             if (canAssignRuleSource) {
                 payload.source_id = rule.source_id;
-                sourceAssigned = true;
-                const source = sources.find((item) => item.id === rule.source_id);
+                ruleAssignedSource = true;
+                const source = activeTarget ?? sources.find((item) => item.id === rule.source_id);
                 if (source && sourceDetectionSignals.length < 50) {
                     sourceDetectionSignals.push({
                         source_id: source.id,
@@ -267,10 +273,17 @@ export function parseFinanceText(
         if (rule.direction && !directionAssigned) {
             payload.direction = rule.direction;
             directionAssigned = true;
+            if (screenshotRule) screenshotOverrides.push('direction');
         }
-        if (rule.match_type === 'merchant_alias' && !merchantAssigned) {
-            payload.merchant = rule.name;
+        const merchant = screenshotRule ? rule.merchant_name : rule.match_type === 'merchant_alias' ? rule.name : null;
+        if (merchant && !merchantAssigned) {
+            payload.merchant = merchant;
             merchantAssigned = true;
+            if (screenshotRule) {
+                payload.payee_id = null;
+                payload.payee_name = null;
+                screenshotOverrides.push('merchant', 'payee_name');
+            }
         }
     }
 
@@ -288,6 +301,7 @@ export function parseFinanceText(
         filename,
         merchantAssigned ? ['merchant'] : [],
         receiptProcessing?.format,
+        screenshotOverrides,
     );
     Object.assign(payload, fieldTemplateResult.payload);
     if (fieldTemplateResult.evaluations.length > 0) {

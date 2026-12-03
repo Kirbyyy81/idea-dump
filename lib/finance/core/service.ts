@@ -300,8 +300,11 @@ async function validateFinanceRuleTargets(
     }
 }
 
-function requireFinanceRuleOutput(input: Pick<FinanceRuleInput, 'source_id' | 'category_id' | 'direction'>) {
-    if (!input.source_id && !input.category_id && !input.direction) {
+function validateFinanceRuleSettings(input: Pick<FinanceRuleInput, 'match_type' | 'source_id' | 'category_id' | 'direction' | 'merchant_name' | 'screenshot_markers'>) {
+    if (input.match_type !== 'screenshot_text' && (input.merchant_name || input.screenshot_markers?.length)) {
+        fail('Merchant overrides and screenshot markers require a screenshot rule');
+    }
+    if (!input.source_id && !input.category_id && !input.direction && !input.merchant_name) {
         fail('Choose at least one result for this rule');
     }
 }
@@ -349,12 +352,12 @@ async function loadFinanceShadowRules(userId: string): Promise<FinanceShadowRule
 }
 
 export async function createFinanceRuleForUser(userId: string, input: FinanceRuleInput) {
-    requireFinanceRuleOutput(input);
+    validateFinanceRuleSettings(input);
     await validateFinanceRuleTargets(userId, input.source_id, input.category_id, true);
     const { data, error } = await createFinanceRule(userId, {
         ...input,
         is_active: true,
-        source: 'manual',
+        source: input.match_type === 'screenshot_text' ? 'screenshot' : 'manual',
     });
     if (error) throw error;
     return toFinanceRuleView(data as unknown as FinanceRule);
@@ -366,7 +369,15 @@ export async function updateFinanceRuleForUser(userId: string, input: FinanceRul
     if (!existing) fail('Rule not found', 404);
     const existingRule = existing as unknown as FinanceRule;
     if (existingRule.source === 'learning') fail('Legacy learning rules are retired', 410);
+    const matchType = (input.updates.match_type ?? existingRule.match_type) as FinanceRuleInput['match_type'];
+    if ((matchType === 'screenshot_text') !== (existingRule.source === 'screenshot')) {
+        fail('Create a new rule to change where it applies');
+    }
     const effective = {
+        match_type: matchType,
+        merchant_name: input.updates.merchant_name !== undefined
+            ? input.updates.merchant_name as string | null : existingRule.merchant_name,
+        screenshot_markers: (input.updates.screenshot_markers ?? existingRule.screenshot_markers) as string[] | undefined,
         source_id: input.updates.source_id !== undefined ? input.updates.source_id as string | null : existingRule.source_id,
         category_id: input.updates.category_id !== undefined ? input.updates.category_id as string | null : existingRule.category_id,
         direction: input.updates.direction !== undefined
@@ -374,7 +385,7 @@ export async function updateFinanceRuleForUser(userId: string, input: FinanceRul
             : existingRule.direction as FinanceRuleInput['direction'],
         is_active: input.updates.is_active !== undefined ? input.updates.is_active as boolean : existingRule.is_active,
     };
-    requireFinanceRuleOutput(effective);
+    validateFinanceRuleSettings(effective);
     await validateFinanceRuleTargets(
         userId,
         effective.source_id,
@@ -789,7 +800,7 @@ export async function resolveFinanceReviewCandidateForUser(
             listActiveFinanceSources(userId),
             listRuntimeFinanceSourceTemplates(userId),
             listRuntimeFinanceFieldTemplates(userId),
-            listActiveFinanceRules(userId),
+            listActiveFinanceRules(userId, 'screenshot'),
             listActiveFinancePayees(userId),
         ]);
         if (sourcesResult.error) throw sourcesResult.error;
