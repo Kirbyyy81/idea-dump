@@ -1,7 +1,7 @@
 import 'server-only';
-import type { FinanceBudgetDetail, FinanceBudgetDetailQuery, FinanceBudgetFieldErrors, FinanceBudgetListQuery, FinanceBudgetMutation, FinanceBudgetPage, FinanceBudgetSettings, FinanceBudgetSummary, FinanceDashboardBudget } from '@/lib/types';
+import type { FinanceBudgetDeletion, FinanceBudgetDeletionResult, FinanceBudgetDetail, FinanceBudgetDetailQuery, FinanceBudgetFieldErrors, FinanceBudgetListQuery, FinanceBudgetMutation, FinanceBudgetPage, FinanceBudgetSettings, FinanceBudgetSummary, FinanceDashboardBudget } from '@/lib/types';
 import { FinanceServiceError } from '@/lib/finance/core/errors';
-import { getBudgetRecord, listBudgetRecords, listDashboardBudgetRecords, mutateBudgetRecord } from './repository';
+import { deleteBudgetRecord, getBudgetRecord, listBudgetRecords, listDashboardBudgetRecords, mutateBudgetRecord } from './repository';
 
 const DETAIL_DEFAULTS: FinanceBudgetDetailQuery = { history_page: 1, history_page_size: 20, transactions_page: 1, transactions_page_size: 50 };
 const FIELD_MESSAGES: FinanceBudgetFieldErrors = {
@@ -56,6 +56,13 @@ export async function mutateFinanceBudget(userId: string, mutation: FinanceBudge
     if (error) throwBudgetDatabaseError(error);
     const detail = await getFinanceBudgetDetail(userId, data as string);
     return detail.budget;
+}
+
+export async function deleteFinanceBudget(userId: string, deletion: FinanceBudgetDeletion): Promise<FinanceBudgetDeletionResult> {
+    const { data, error } = await deleteBudgetRecord(userId, deletion);
+    if (error) throwBudgetDatabaseError(error);
+    if (data === 'deleted' || data === 'confirmation_required') return data;
+    throw new FinanceServiceError('Could not delete this budget. Please retry.', 500);
 }
 
 export async function getFinanceDashboardBudgets(userId: string, month: string): Promise<FinanceDashboardBudget[]> {

@@ -13,7 +13,7 @@ beforeEach(() => vi.clearAllMocks());
 describe('budget controls and feedback', () => {
     it('shows only applied filter groups and combines their matching logic', () => {
         const detail = budgetDetailFixture();
-        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onHistoryPage: vi.fn(), onTransactionsPage: vi.fn() };
+        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onDelete: vi.fn(), onHistoryPage: vi.fn(), onTransactionsPage: vi.fn() };
         const { rerender } = render(<BudgetDetails {...props} />);
         expect(screen.queryByRole('rowheader', { name: 'Filters' })).toBeNull();
         expect(screen.getByText('14 to 20 Sept 2026')).toBeTruthy();
@@ -107,7 +107,7 @@ describe('budget controls and feedback', () => {
         detail.history.data = [{ ...budgetFixture().current_cycle!, frozen_at: '2026-09-21T00:00Z', state: 'completed', close_reason: 'completed' }];
         detail.history.total = 21;
         const nextHistory = vi.fn();
-        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onHistoryPage: nextHistory, onTransactionsPage: vi.fn() };
+        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onDelete: vi.fn(), onHistoryPage: nextHistory, onTransactionsPage: vi.fn() };
         const { rerender } = render(<BudgetDetails {...props} />);
         expect(screen.queryByRole('dialog', { name: 'Cycle history' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Budget actions' }));

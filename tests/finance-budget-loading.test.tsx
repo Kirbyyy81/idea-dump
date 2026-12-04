@@ -81,6 +81,32 @@ describe('budget list and detail loading', () => {
         await waitFor(() => expect(screen.getByRole('region', { name: 'Everyday details' })).toBeTruthy());
         expect(mocks.request).toHaveBeenCalledTimes(2);
     });
+    it('keeps the budget after a declined confirmation or failed deletion and removes it on success', async () => {
+        mocks.request.mockResolvedValueOnce({ data: 'confirmation_required' })
+            .mockResolvedValueOnce({ data: 'confirmation_required' })
+            .mockRejectedValueOnce(new Error('Budget changed. Reload and retry.'))
+            .mockResolvedValueOnce({ data: 'deleted' });
+        render(<FinanceBudgetsClient initialBudgets={[active]} initialState="active" initialDetail={budgetDetailFixture(active)} />);
+        const deleteFromMenu = () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Budget actions' }));
+            fireEvent.click(screen.getByRole('menuitem', { name: 'Delete budget' }));
+        };
+        deleteFromMenu();
+        await screen.findByRole('alertdialog', { name: 'Delete budget?' });
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(mocks.request).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: 'View Everyday' })).toBeTruthy();
+        deleteFromMenu();
+        const confirm = await screen.findByRole('button', { name: 'Delete budget' });
+        fireEvent.click(confirm);
+        expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('Budget changed.'));
+        expect(screen.getByRole('region', { name: 'Everyday details' })).toBeTruthy();
+        expect(mocks.request.mock.calls.map(([, options]) => JSON.parse(options.body).confirmed)).toEqual([false, false, true]);
+        deleteFromMenu();
+        expect(await screen.findByText('Budget deleted')).toBeTruthy();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'View Everyday' })).toBeNull();
+    });
     it('collects every API page across states and propagates incomplete refresh failures', async () => {
         const firstPage = Array.from({ length: 100 }, (_, index) => budgetFixture({ id: `id-${index}` }));
         const read = vi.fn().mockResolvedValueOnce({ data: firstPage, page: 1, page_size: 100, total: 101 })

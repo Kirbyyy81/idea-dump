@@ -82,6 +82,9 @@ Tag membership and transaction writes reconcile overdue tagged cycles before cha
 | `PUT /api/finance/budgets` | `{ id, revision, configuration }`; returns `{ data: budget }` |
 | `GET /api/finance/budgets/[id]` | Independent `history_page`, `history_page_size`, `transactions_page`, `transactions_page_size`; returns `{ data: { budget, history, transactions } }` |
 | `PATCH /api/finance/budgets/[id]` | Archive: `{ action: 'archive', revision }`. Restore: `{ action: 'restore', revision, configuration }` |
+| `DELETE /api/finance/budgets/[id]` | `{ revision, confirmed? }` returns `{ data: 'deleted' }` or `{ data: 'confirmation_required' }`. |
+
+Delete is available from the budget action menu. The first request checks for matching ledger entries and frozen cycles with recorded activity under the Finance ledger lock. If the server requests confirmation, the client repeats the request with the same revision and `confirmed: true` only after the user confirms. Deleting the budget removes its settings and cycle history. Finance transactions remain in the ledger.
 
 Configuration includes `name`, decimal-string `amount`, `cycle_type`, `start_date`, nullable `custom_days` and `anchor_day`, captured `time_zone`, `filter_logic`, optional nullable `filter_group`, `source_ids`, `category_ids`, optional `tag_ids` and `excluded_tag_ids` (up to 50 each), and `include_uncategorised`. Omitted tag IDs preserve saved selections on edits; an empty array clears them. For `cycle_type=one_time`, `start_date`, `custom_days`, and `anchor_day` are null. One-time cycle start/end dates are also null. Time zone is preserved on edits/restores. Server services derive ownership from `authorizeFinance`; browser-provided user IDs, calculated fields and cycle states are not accepted. Field validation uses safe 422 errors, stale writes/name conflicts use 409, and other users' IDs return 404. Defaults are 20 budgets/history items and 50 transactions, with a maximum page size of 100.
 

@@ -34,6 +34,8 @@ const groups = await run('', ['-f', path.join(root, 'supabase/tests/finance_budg
 check(groups.code === 0, groups.error || 'SQL grouped filter suite');
 const exclusions = await run('', ['-f', path.join(root, 'supabase/tests/finance_budget_tag_exclusions.test.sql')]);
 check(exclusions.code === 0, exclusions.error || 'SQL tag exclusions suite');
+const deletion = await run('', ['-f', path.join(root, 'supabase/tests/finance_budget_deletion.test.sql')]);
+check(deletion.code === 0, deletion.error || 'SQL budget deletion suite');
 const owner = randomUUID(); const source = randomUUID(); const tag = randomUUID(); const transaction = randomUUID(); const requestId = randomUUID();
 const config = JSON.stringify({ name: 'Concurrent fixture', amount: '100.00', cycle_type: 'custom', start_date: '2026-09-14', custom_days: 1,
     anchor_day: null, time_zone: 'Asia/Kuala_Lumpur', filter_logic: 'and', source_ids: [source], category_ids: [], include_uncategorised: false, excluded_tag_ids: [tag] });
@@ -82,6 +84,17 @@ select 'BUDGET_READY'; select pg_sleep(0.4); commit;`, [], ledgerSignal);
     check(assigned.code === 0 && edited.code === 0, 'tag membership and configuration writes serialize');
     const matched = await run(`select count(*) from public.finance_budget_matching('${owner}','${cumulativeId}',null,null);`);
     check(matched.output.trim() === '0', 'omitted exclusion preserved across concurrent tag assignment');
+    let insertSignal;
+    const insertReady = new Promise(resolve => { insertSignal = resolve; });
+    const recording = run(`begin;
+select pg_advisory_xact_lock(hashtextextended('idea-dump:finance-ledger:'||'${owner}',0));
+insert into public.finance_transactions(user_id,source_id,direction,amount,transaction_date,status)
+values('${owner}','${source}','expense',15,current_date,'confirmed');
+select 'BUDGET_READY'; select pg_sleep(0.4); commit;`, [], insertSignal);
+    await Promise.race([insertReady, recording.then(result => { if (result.code !== 0) throw new Error(result.error); })]);
+    const [recorded, attemptedDelete] = await Promise.all([recording,
+        run(`select public.finance_budget_delete('${owner}','${cumulativeId}',2,false);`)]);
+    check(recorded.code === 0 && attemptedDelete.output.trim() === 'confirmation_required', 'deletion checks transactions after acquiring the ledger lock');
     const parts = JSON.stringify([{ amount: '10', category_id: null, notes: null, tag_ids: [] }, { amount: '15', category_id: null, notes: null, tag_ids: [] }]);
     const initialSnapshot = await run(`select public.finance_get_transaction_split('${owner}','${transaction}');`);
     check(initialSnapshot.code === 0, 'split edit snapshot');

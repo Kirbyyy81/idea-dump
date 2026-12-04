@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FinanceTransactionRow } from '../../_components/FinanceTransactionRow';
-import { Archive, ChevronDown, History, Pencil } from 'lucide-react';
+import { Archive, ChevronDown, History, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/atoms/Button';
 import { ActionMenu } from '@/components/molecules/ActionMenu';
 import { FormDialog } from '@/components/molecules/FormDialog';
@@ -20,8 +20,8 @@ export function BudgetPagination({ page, onPage, label, disabled = false }: { pa
     </nav>;
 }
 
-export function BudgetDetails({ detail, onEdit, onArchive, onRestore, onHistoryPage, onTransactionsPage, busy, loadError = '' }: {
-    detail: FinanceBudgetDetail; onEdit: () => void; onArchive: () => void; onRestore: () => void;
+export function BudgetDetails({ detail, onEdit, onArchive, onRestore, onDelete, onHistoryPage, onTransactionsPage, busy, loadError = '' }: {
+    detail: FinanceBudgetDetail; onEdit: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void;
     onHistoryPage: (page: number) => void; onTransactionsPage: (page: number) => void; busy: boolean; loadError?: string;
 }) {
     const [showHistory, setShowHistory] = useState(false);
@@ -47,6 +47,7 @@ export function BudgetDetails({ detail, onEdit, onArchive, onRestore, onHistoryP
                         { label: 'Archive', icon: <Archive size={16} aria-hidden="true" />, onSelect: onArchive },
                     ]),
                     { label: 'Cycle history', icon: <History size={16} aria-hidden="true" />, onSelect: () => setShowHistory(true) },
+                    { label: 'Delete budget', icon: <Trash2 size={16} className="text-error" aria-hidden="true" />, onSelect: onDelete },
                 ]} />
             </div></div>
         <BudgetProgress budget={budget} />

@@ -1,6 +1,6 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { FinanceBudgetDetailQuery, FinanceBudgetListQuery, FinanceBudgetMutation } from '@/lib/types';
+import type { FinanceBudgetDeletion, FinanceBudgetDetailQuery, FinanceBudgetListQuery, FinanceBudgetMutation } from '@/lib/types';
 
 export function listBudgetRecords(userId: string, query: FinanceBudgetListQuery, dashboard = false) {
     return createAdminClient().rpc('finance_budget_list', {
@@ -23,5 +23,11 @@ export function mutateBudgetRecord(userId: string, mutation: FinanceBudgetMutati
     return createAdminClient().rpc('finance_budget_mutate', {
         p_user_id: userId, p_action: mutation.action, p_budget_id: mutation.id, p_revision: mutation.revision,
         p_request_id: mutation.request_id, p_configuration: mutation.configuration,
+    });
+}
+
+export function deleteBudgetRecord(userId: string, deletion: FinanceBudgetDeletion) {
+    return createAdminClient().rpc('finance_budget_delete', {
+        p_user_id: userId, p_budget_id: deletion.id, p_revision: deletion.revision, p_confirmed: deletion.confirmed,
     });
 }

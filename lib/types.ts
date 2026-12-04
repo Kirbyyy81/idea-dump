@@ -810,6 +810,14 @@ export interface FinanceBudgetMutation {
     request_id: string | null;
     configuration: FinanceBudgetConfiguration | null;
 }
+
+export interface FinanceBudgetDeletion {
+    id: string;
+    revision: number;
+    confirmed: boolean;
+}
+
+export type FinanceBudgetDeletionResult = 'deleted' | 'confirmation_required';
 export type FinanceBudgetFieldErrors = Partial<Record<keyof FinanceBudgetConfiguration | 'request_id' | 'revision', string>>;
 
 export type FinanceIntakeStatus =
