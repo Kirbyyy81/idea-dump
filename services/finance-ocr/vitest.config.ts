@@ -11,5 +11,9 @@ export default defineConfig({
         environment: 'node',
         include: ['test/**/*.test.ts'],
         clearMocks: true,
+        coverage: {
+            allowExternal: true,
+            reporter: [['lcovonly', { projectRoot: path.resolve(import.meta.dirname, '../..') }]],
+        },
     },
 });

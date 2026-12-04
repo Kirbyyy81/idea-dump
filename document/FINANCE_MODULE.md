@@ -645,6 +645,12 @@ For each output field, the first matching assignment wins. A rule can assign sou
 
 Manual merchant-alias rules use merchant substring matching. Auto-created merchant rules require an exact normalized merchant match and must remain compatible with the inferred source and direction.
 
+**Screenshot text rules** are created under Finance Settings → Rules → New rule. The screenshot must contain the required phrase and, if supplied, at least one additional marker. Matching ignores case and differences in whitespace. Set source can replace the detected source. Set merchant supplies the merchant name and clears any extracted payee. Saved screenshot rules can be edited or disabled in the same section.
+
+To classify TnG rail receipts, use `Transaction Type Usage` as the required phrase and enter `40_KVMRT`, `KJ LINE`, and `PARAMOUNT LRT` on separate marker lines. Choose TnG Card, Transport, Rapid KL, and Expense for the results. These are account settings. Keep PayDirect Toll as its existing exact-phrase rule. Retry uses the latest settings for queued screenshots and may save complete transactions automatically.
+
+Apply the forward screenshot-rules migration before deploying the web app and Finance OCR worker. The new rule rows are skipped by older workers and notification processing. Existing rule rows require no data changes.
+
 ### Confidence calculation
 
 Candidate confidence is additive and capped at 1.0:

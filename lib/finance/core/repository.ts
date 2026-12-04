@@ -34,12 +34,12 @@ export const FINANCE_REVIEW_DUPLICATE_SELECT = [
 ].join(', ');
 const FINANCE_RULE_SELECT = [
     'id, name, match_type, pattern, category_id, source_id, direction, priority, is_active',
-    'source, auto_created_at, learning_evidence_count, created_at',
+    'source, auto_created_at, learning_evidence_count, created_at, screenshot_markers, merchant_name',
     'finance_source:dim_finance_sources(name)',
     'category:dim_finance_categories(name)',
 ].join(', ');
 const FINANCE_RULE_INTERNAL_SELECT =
-    'id, source_id, category_id, direction, is_active, source';
+    'id, source_id, category_id, direction, is_active, source, match_type, screenshot_markers, merchant_name';
 const FINANCE_REVIEW_QUEUE_SELECT = [
     'id, payload, confidence, duplicate_outcome, duplicate_signals, duplicate_explanation',
     'intake:finance_intake_items(source,ocr_text,ocr_raw_text,ocr_normalized_text,ocr_confidence,normalizer_version,notification:finance_notification_events(title,body,subtext,source_package,posted_at,date_provenance))',
@@ -280,13 +280,13 @@ export async function listFinanceShadowRuleSources(userId: string, sourceIds: st
         .in('id', sourceIds);
 }
 
-export async function listActiveFinanceRules(userId: string) {
-    return createAdminClient()
+export async function listActiveFinanceRules(userId: string, intake: 'notification' | 'screenshot' = 'notification') {
+    const query = createAdminClient()
         .from('finance_rules')
-        .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at')
+        .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at, screenshot_markers, merchant_name')
         .eq('user_id', userId)
-        .eq('is_active', true)
-        .eq('source', 'manual');
+        .eq('is_active', true);
+    return intake === 'screenshot' ? query.in('source', ['manual', 'screenshot']) : query.eq('source', 'manual');
 }
 
 export async function listActiveFinancePayees(userId: string) {

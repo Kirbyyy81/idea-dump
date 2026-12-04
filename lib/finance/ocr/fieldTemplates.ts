@@ -82,6 +82,7 @@ export function applyFinanceFieldTemplates(
     templates: FinanceOcrFieldTemplate[], payees: FinanceOcrPayee[] = [], filename: string | null = null,
     formatOrProtectedFields: FinanceReceiptFormat | FinanceParserTemplateField[] = 'unknown',
     protectedFieldsOrFormat: FinanceParserTemplateField[] | FinanceReceiptFormat = [],
+    screenshotOverrides: FinanceParserTemplateField[] = [],
 ) {
     const format = Array.isArray(formatOrProtectedFields)
         ? typeof protectedFieldsOrFormat === 'string' ? protectedFieldsOrFormat : 'unknown'
@@ -117,8 +118,10 @@ export function applyFinanceFieldTemplates(
             };
             // Retain every bounded observation, including losing proposals and misses.
             if (value && template.status === 'active') {
-                if (template.template_type === 'guarded_merchant' && protectedFields.includes(field)) {
-                    evaluation.outcome = templateText(payload.merchant ?? '').toLowerCase() === templateText(value).toLowerCase()
+                if (screenshotOverrides.includes(field)
+                    || (template.template_type === 'guarded_merchant' && protectedFields.includes(field))) {
+                    const currentValue = field === 'direction' || field === 'merchant' || field === 'payee_name' ? payload[field] : null;
+                    evaluation.outcome = templateText(currentValue ?? '').toLowerCase() === templateText(value).toLowerCase()
                         ? 'not_applicable' : 'conflict';
                 } else {
                     proposals.push({ template, value });

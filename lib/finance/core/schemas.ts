@@ -11,6 +11,7 @@ import { isFinanceIdempotencyKey } from '@/lib/finance/transactions/idempotency'
 import { getFinanceSourcePreset, normalizeFinanceSourceAliases } from '@/lib/finance/ocr/sourceDetection';
 import {
     FinanceFieldErrors,
+    MAX_FINANCE_MERCHANT_LENGTH,
     getFinanceTransactionFieldErrors,
     normalizeFinanceDate,
     toPositiveFinanceAmount,
@@ -25,7 +26,7 @@ import { isTextWithinLength } from '@/shared/validation';
 
 const TRANSACTION_DIRECTIONS: FinanceTransactionDirection[] = ['expense', 'income'];
 const TRANSACTION_STATUSES: FinanceTransactionStatus[] = ['confirmed', 'review', 'duplicate', 'rejected'];
-const RULE_MATCH_TYPES = ['exact_phrase', 'merchant_alias', 'keyword', 'account_hint'] as const;
+const RULE_MATCH_TYPES = ['exact_phrase', 'merchant_alias', 'keyword', 'account_hint', 'screenshot_text'] as const;
 
 export type FinanceValidationResult<T> = { data: T } | { error: string; field_errors?: FinanceFieldErrors };
 
@@ -55,6 +56,8 @@ export interface FinanceRuleInput {
     name: string;
     match_type: (typeof RULE_MATCH_TYPES)[number];
     pattern: string;
+    screenshot_markers?: string[];
+    merchant_name?: string | null;
     source_id: string | null;
     category_id: string | null;
     direction: FinanceTransactionDirection | null;
@@ -250,6 +253,23 @@ function parseFinanceRuleValues(
     if (!options.partial || body.match_type !== undefined) {
         if (!isFinanceRuleMatchType(body.match_type)) return { error: 'Select a valid match type' };
         values.match_type = body.match_type;
+    }
+    if (body.screenshot_markers !== undefined) {
+        const markers = body.screenshot_markers;
+        if (!Array.isArray(markers) || markers.length > 12 || markers.some(marker => (
+            typeof marker !== 'string' || !marker.trim() || !isTextWithinLength(marker.trim(), 120)
+        ))) {
+            return { error: 'Enter up to 12 screenshot markers, each 120 characters or fewer' };
+        }
+        values.screenshot_markers = markers.map((marker: string) => marker.trim());
+    }
+    if (body.merchant_name !== undefined) {
+        const merchant = toNullableFinanceText(body.merchant_name);
+        if ((body.merchant_name !== null && typeof body.merchant_name !== 'string')
+            || (merchant && !isTextWithinLength(merchant, MAX_FINANCE_MERCHANT_LENGTH))) {
+            return { error: `Merchant must be ${MAX_FINANCE_MERCHANT_LENGTH} characters or fewer` };
+        }
+        values.merchant_name = merchant;
     }
     if (!options.partial || body.source_id !== undefined) {
         const sourceId = toNullableFinanceText(body.source_id);

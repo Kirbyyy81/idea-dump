@@ -16,6 +16,11 @@ describe('shadow metadata queries', () => {
         expect(query.from).toHaveBeenCalledWith('finance_rules');
         expect(query.eq.mock.calls).toEqual([['user_id', 'verified-user'], ['is_active', true], ['source', 'manual']]);
     });
+    it('loads saved screenshot rules alongside manual rules for screenshots', async () => {
+        await listActiveFinanceRules('verified-user', 'screenshot');
+        expect(query.eq.mock.calls).toEqual([['user_id', 'verified-user'], ['is_active', true]]);
+        expect(query.in).toHaveBeenCalledWith('source', ['manual', 'screenshot']);
+    });
     it('filters by verified user and shadow status, bounds and orders the safe projection', async () => {
         await listFinanceShadowRules('verified-user');
         expect(query.from).toHaveBeenCalledWith('finance_parser_templates');

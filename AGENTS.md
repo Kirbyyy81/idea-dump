@@ -52,7 +52,7 @@
 - Run the smallest relevant checks while iterating, then complete every applicable check before handing off finished work.
 - `.github/workflows/validate.yml` routes validation by changed paths. Keep its OCR filters aligned with imports from shared Finance code, `lib/types.ts`, and `shared/date.ts`. Validate workflow edits with actionlint and check web-only, OCR-only, Android-only, shared-code, documentation-only, and manual-run routing.
 - Workflow changes, `.gitattributes` changes, or manual `workflow_dispatch` runs validate all projects. Pushes compare against the previous push; pull requests use their full diff. If change detection fails, all projects are validated. Skipped jobs do not produce build artifacts.
-- `.github/workflows/sonarqube.yml` independently analyzes the web application, shared code, service worker, and Finance OCR source on `main` pushes and PRs targeting `main`. Keep source/test classification in `sonar-project.properties` aligned with this scope. The initial scan imports no coverage and does not wait for a quality gate; fork and Dependabot PRs are skipped. Store its analysis token only in the repository Actions secret `SONAR_TOKEN`.
+- `.github/workflows/sonarqube.yml` independently analyzes the web application, shared code, service worker, and Finance OCR source on `main` pushes and PRs targeting `main`. Keep source/test classification in `sonar-project.properties` aligned with this scope. Generate and import LCOV reports from both Vitest projects before scanning. Fork and Dependabot PRs are skipped. Store its analysis token only in the repository Actions secret `SONAR_TOKEN`.
 
 ## Editing Rules
 
@@ -68,6 +68,7 @@
 
 ## Contribution Rules
 
+- Never create branches with the `codex/` prefix. Use the branch name requested by the user or follow the repository's existing branch naming conventions.
 - Keep changes focused and preserve unrelated working-tree edits.
 - Update a lockfile only when its corresponding dependencies change.
 - Commit each user-requested follow-up change as a new, separate `fix:` commit with a specific message. Do not amend or squash earlier commits unless explicitly requested.
