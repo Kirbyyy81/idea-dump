@@ -5,19 +5,21 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { LayoutGrid, List, Package, Plus } from 'lucide-react';
 import { AppShell } from '@/components/organisms/AppShell';
 import { Button } from '@/components/atoms/Button';
+import { DatePicker } from '@/components/atoms/DatePicker';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { FormDialog } from '@/components/molecules/FormDialog';
 import { Toast } from '@/components/molecules/Toast';
 import type { InventoryData, InventoryMutation, InventoryReceipt, InventoryExpense, InventoryProduct } from '@/lib/types';
 import { inventoryRequest } from '@/lib/inventory/core/client';
-import { productStock, quantityText } from '@/lib/inventory/core/values';
+import { inventoryReceipts, productStock, quantityText } from '@/lib/inventory/core/values';
+import { normalizeDate } from '@/shared/date';
 import { ProductForm } from './ProductForm';
 import { DeleteProduct } from './DeleteProduct';
 import { ReceiveCart } from './ReceiveCart';
 import { StockAction, type StockActionChoice } from './StockAction';
 import { EditPurchase } from './EditPurchase';
-import { DeletePurchase, MergePurchase } from './ManagePurchase';
+import { DeletePurchase } from './ManagePurchase';
 import { FinanceLink } from './FinanceLink';
 import { PriceCheck } from './PriceCheck';
 import { UnitPrice } from './UnitPrice';
@@ -28,7 +30,7 @@ import { panelClass } from './fields';
 
 type Dialog = { type: 'product'; id?: string } | { type: 'cart'; productId?: string } | { type: 'detail'; id: string }
     | { type: 'delete_product'; product: InventoryProduct }
-    | { type: 'delete_purchase' | 'merge_purchases'; purchase: InventoryReceipt }
+    | { type: 'delete_purchase'; purchase: InventoryReceipt }
     | { type: 'stock'; choice: StockActionChoice } | { type: 'finance' | 'edit_purchase'; purchase: InventoryReceipt; expense?: InventoryExpense };
 type ShelfLayout = 'shelf' | 'table';
 const inventorySaveMessages: Partial<Record<InventoryMutation['action'], string>> = {
@@ -80,6 +82,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
     const router = useRouter();
     const searchParams = useSearchParams();
     const productId = searchParams.get('product') || undefined;
+    const purchaseDate = view === 'purchases' ? normalizeDate(searchParams.get('date')) ?? '' : '';
     const selectedProduct = data.products.find((product) => product.id === productId);
     const [search, setSearch] = useState(''); const [category, setCategory] = useState(''); const [subcategory, setSubcategory] = useState('');
     const [dialog, setDialog] = useState<Dialog | null>(() => view === 'shelf' && productId ? { type: 'detail', id: productId } : null);
@@ -128,12 +131,18 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
             setData(current => ({ ...current, purchases: current.purchases.filter(item => item.receipt_id !== mutation.payload.receipt_id) }));
         }
         try {
-            setData(await inventoryRequest<InventoryData>('/api/inventory'));
+            const refreshed = await inventoryRequest<InventoryData>('/api/inventory');
+            setData(refreshed);
+            if (mutation.action === 'merge_purchases') {
+                const purchase = inventoryReceipts(refreshed).find((receipt) => receipt.id === result.id);
+                setDialog(purchase ? { type: 'edit_purchase', purchase } : null);
+            }
             // Deletion is a destructive action, so its confirmation toast uses
             // the warning (error) styling instead of the success styling.
             const message = inventorySaveMessages[mutation.action] ?? 'Changes saved.';
             setNotice({ id: crypto.randomUUID(), variant: mutation.action === 'delete_product' ? 'error' : 'success', message });
         } catch {
+            if (mutation.action === 'merge_purchases') setDialog(null);
             setNotice({ id: crypto.randomUUID(), variant: 'error', message: `${mutation.action === 'delete_product' || mutation.action === 'delete_purchase' ? 'Deleted' : 'Saved'} successfully, but the latest stock could not load. Reload the page before making another change.` });
         }
         return result;
@@ -144,6 +153,13 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
     };
     const action = (choice: StockActionChoice) => setDialog({ type: 'stock', choice });
     const link = (purchase: InventoryReceipt) => setDialog({ type: 'finance', purchase });
+    const updateHistoryFilter = (name: 'product' | 'date', value: string) => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (value) params.set(name, value);
+        else params.delete(name);
+        const query = params.toString();
+        router.replace(`/inventory/${view}${query ? `?${query}` : ''}`, { scroll: false });
+    };
     return <AppShell pageTitle={view === 'shelf' ? 'Inventory' : view === 'purchases' ? 'Purchases' : view === 'usage' ? 'Usage history' : 'Price checker'} contentClassName="p-4 md:p-6" headerClassName="flex-row items-center justify-between gap-3" headerAction={view !== 'price-check' ? <Button className="whitespace-nowrap" icon={<Plus size={16} />} onClick={() => setDialog({ type: 'cart' })}>Add stock</Button> : undefined}>
         <div className="space-y-5">
             {view === 'shelf' && <>
@@ -171,7 +187,9 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                                 <td className="px-3 py-4 text-text-secondary">{product.brand ?? ''}</td>
                                 <td className="px-3 py-4"><StockSummary data={data} product={product} onOpen={() => openDetail(product.id)} /></td>
                                 <td className="px-3 py-4"><UnitPrice data={data} product={product} /></td>
-                                <td className="px-3 py-4 text-text-secondary">{stock.estimate.days === null ? 'No estimate yet' : stock.estimate.days}</td>
+                                <td className="px-3 py-4 text-text-secondary" aria-label={stock.estimate.days === null ? 'No estimate yet' : undefined}>
+                                    {stock.estimate.days ?? '-'}
+                                </td>
                                 <td className="px-2 py-3"><ActionMenu portal label={`${product.name} actions`} items={[
                                     { label: 'Add stock', onSelect: () => setDialog({ type: 'cart', productId: product.id }) },
                                     { label: 'Start using', disabled: !stock.units, onSelect: () => action({ action: 'start', productId: product.id }) },
@@ -185,14 +203,15 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
             </>}
             {(view === 'purchases' || view === 'usage') && <div className="flex flex-wrap items-end gap-3">
                 <Select label="Product" value={productId ?? ''} options={[{ value: '', label: 'All products' }, ...data.products.map((product) => ({ value: product.id, label: product.name }))]}
-                    onChange={(id) => router.replace(`/inventory/${view}${id ? `?product=${encodeURIComponent(id)}` : ''}`, { scroll: false })} className="w-full sm:w-72" />
+                    onChange={(id) => updateHistoryFilter('product', id)} className="w-full sm:w-72" />
+                {view === 'purchases' && <DatePicker label="Purchase date" ariaLabel="Purchase date" placeholder="All dates"
+                    clearable value={purchaseDate} onChange={(date) => updateHistoryFilter('date', date)} className="w-full sm:w-56" />}
                 {selectedProduct && <Link className="btn-secondary" href={`/inventory?product=${encodeURIComponent(selectedProduct.id)}`}>Back to product</Link>}
                 {productId && !selectedProduct && <p className="text-sm text-text-secondary">Product unavailable. Choose another product to view its history.</p>}
             </div>}
             {view === 'price-check' && <PriceCheck key={productId ?? 'manual'} data={data} initialProductId={productId} />}
-            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} canLinkFinance={canLinkFinance} onLink={link}
+            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} purchaseDate={purchaseDate} canLinkFinance={canLinkFinance} onLink={link}
                 onEdit={(purchase) => setDialog({ type: 'edit_purchase', purchase })}
-                onMerge={(purchase) => setDialog({ type: 'merge_purchases', purchase })}
                 onDelete={(purchase) => setDialog({ type: 'delete_purchase', purchase })} />}
             {view === 'usage' && <UsageHistory data={data} productId={productId} onAction={action} />}
         </div>
@@ -202,8 +221,8 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
         }} />}
         {dialog?.type === 'cart' && <ReceiveCart initialProductId={dialog.productId} data={data} save={save} onClose={close} />}
         {dialog?.type === 'stock' && <StockAction choice={dialog.choice} data={data} save={save} onClose={close} />}
-        {dialog?.type === 'edit_purchase' && <EditPurchase purchase={dialog.purchase} expense={dialog.expense} data={data} save={save} onClose={close} />}
-        {dialog?.type === 'merge_purchases' && <MergePurchase purchase={dialog.purchase} data={data} save={save} onClose={close} canLinkFinance={canLinkFinance} />}
+        {dialog?.type === 'edit_purchase' && <EditPurchase key={`${dialog.purchase.id}:${dialog.purchase.revision}`}
+            purchase={dialog.purchase} expense={dialog.expense} data={data} save={save} onClose={close} canLinkFinance={canLinkFinance} />}
         {dialog?.type === 'delete_purchase' && <DeletePurchase purchase={dialog.purchase} data={data} save={save} onClose={close} />}
         {dialog?.type === 'finance' && <FinanceLink purchase={dialog.purchase} save={save} onClose={close} onSelect={(expense) => setDialog({ type: 'edit_purchase', purchase: dialog.purchase, expense })} />}
         {detail && <FormDialog title={detail.name} onClose={close}><div className="space-y-6">

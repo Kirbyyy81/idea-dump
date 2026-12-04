@@ -116,7 +116,7 @@ test('shelf totals, compact day estimates and details without embedded histories
     await expect(shampoo.getByText('1 in use', { exact: true })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Stock lasts (approx.)', exact: true })).toBeVisible();
     await expect(shampoo.getByRole('cell').nth(3)).toHaveText('100');
-    await expect(page.getByRole('row', { name: 'Tissues' }).getByRole('cell').nth(3)).toHaveText('No estimate yet');
+    await expect(page.getByRole('row', { name: 'Tissues' }).getByRole('cell', { name: 'No estimate yet' })).toHaveText('-');
     await expect(page.getByRole('row', { name: 'Tissues' }).getByText('10 boxes')).toBeVisible();
     await expect(shampoo.getByText('Dove', { exact: true })).toBeVisible();
     await shampoo.getByRole('button', { name: /View breakdown/ }).click();
@@ -232,7 +232,9 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
 
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
-    await expect(receipt).toContainText(/3 lines.*RM\s*94\.00/);
+    await expect(receipt).toHaveText(/^Purchase · 1 Oct 2026\s*RM\s*94\.00$/);
+    await receipt.hover();
+    await expect(receipt).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(tissues).toHaveCount(0);
     await receipt.click();
     await expect(receipt).toHaveAttribute('aria-expanded', 'true');
@@ -252,6 +254,44 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     await expect(editor).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
+    expect(commands).toEqual([]);
+});
+
+test('filters purchases by a calendar day and product and restores all dates when cleared', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-10-02T12:00:00+08:00'));
+    const fixture = structuredClone(inventoryFixture);
+    Object.assign(fixture.purchases.find(item => item.id === id.oldBatch)!, { kind: 'existing', purchased_on: null });
+    const { commands } = await setup(page, fixture);
+    await page.getByRole('link', { name: 'Purchases', exact: true }).click();
+    const dateFilter = page.getByRole('button', { name: /^Purchase date,/ });
+    const calendar = page.getByRole('dialog', { name: /^Choose Purchase date/ });
+    const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
+    const undated = page.getByRole('button', { name: /^Existing stock · Date unknown/ });
+    await expect(dateFilter).toHaveText('All dates');
+    await expect(undated).toBeVisible();
+
+    await dateFilter.click();
+    await calendar.getByRole('button', { name: 'Thursday, 1 October 2026', exact: true }).click();
+    await expect(receipt).toBeVisible();
+    await expect(undated).toHaveCount(0);
+    await choose(page, 'Product', 'Tissues');
+    await page.reload();
+    await expect(dateFilter).toHaveText('01 Oct 2026');
+    await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Tissues');
+    await receipt.click();
+    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toHaveCount(0);
+
+    await dateFilter.click();
+    await calendar.getByRole('button', { name: 'Friday, 2 October 2026', exact: true }).click();
+    await expect(page.getByText('No purchases match your filters.')).toBeVisible();
+    await dateFilter.click();
+    await calendar.getByRole('button', { name: 'Clear Purchase date', exact: true }).click();
+    await expect(dateFilter).toHaveText('All dates');
+    await expect(receipt).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/inventory/purchases\\?product=${id.tissues}$`));
+    await choose(page, 'Product', 'All products');
+    await expect(undated).toBeVisible();
     expect(commands).toEqual([]);
 });
 
@@ -294,7 +334,7 @@ test('records order details and permits a freebie despite a recent variant match
     expect(commands.map(command => command.action)).toEqual(['receive', 'edit_purchase', 'delete_purchase']);
 });
 
-test('merges split receipts and prevents deletion after stock has been used', async ({ page }) => {
+test('merges split receipts from the editor and prevents deletion after stock has been used', async ({ page }) => {
     const fixture = structuredClone(inventoryFixture);
     const freebie = fixture.purchases.find(item => item.id === id.oldBatch)!;
     Object.assign(freebie, { purchased_on: '2026-10-01', unopened_units: 1, total_paid: 0, notes: 'Free sample' });
@@ -304,20 +344,38 @@ test('merges split receipts and prevents deletion after stock has been used', as
     const menus = page.getByRole('button', { name: 'Purchase actions', exact: true });
     await expect(menus).toHaveCount(2);
     await menus.first().click();
-    await page.getByRole('menuitem', { name: 'Merge purchases', exact: true }).click();
-    const merge = page.getByRole('dialog', { name: 'Merge purchases' });
-    await merge.getByRole('combobox', { name: 'Purchase to merge into this receipt' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Merge purchases', exact: true })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Edit purchase', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
+    const merge = editor.getByRole('button', { name: 'Merge purchases', exact: true });
+    const quantity = editor.getByLabel('Quantity purchased').first();
+    await quantity.fill('4');
+    await expect(merge).toBeDisabled();
+    await quantity.fill('3');
+    await merge.click();
+    await editor.getByRole('button', { name: 'Back to edit', exact: true }).click();
+    await expect(merge).toBeFocused();
+    await merge.click();
+    await editor.getByRole('combobox', { name: 'Purchase to merge into this receipt' }).click();
     await page.getByRole('option', { name: /1 line.*RM\s*0\.00/ }).click();
-    await expect(merge.getByText('4 lines in the merged receipt.')).toBeVisible();
-    await merge.getByRole('button', { name: 'Merge purchases', exact: true }).click();
+    await expect(editor.getByText('4 lines in the merged receipt.')).toBeVisible();
+    await merge.click();
+    await expect(editor.getByRole('region', { name: /^Purchase item/ })).toHaveCount(4);
+    await editor.getByText('Order details', { exact: true }).click();
+    await expect(editor.getByLabel('Notes')).toHaveValue('Free sample');
+    await editor.getByLabel('Notes').fill('Merged order');
+    await editor.getByRole('button', { name: 'Save purchase', exact: true }).click();
+    await expect(editor).toHaveCount(0);
     await expect(menus).toHaveCount(1);
-    await expect(page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ })).toContainText(/4 lines.*RM\s*94\.00/);
+    await expect(page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ })).toContainText(/RM\s*94\.00/);
     await menus.first().click();
     await page.getByRole('menuitem', { name: 'Delete purchase', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Cannot delete purchase' })).toContainText('stock that has already been used');
-    expect(commands).toEqual([{ action: 'merge_purchases', payload: {
+    expect(commands).toHaveLength(2);
+    expect(commands[0]).toEqual({ action: 'merge_purchases', payload: {
         receipt_id: id.purchase, source_receipt_id: id.oldPurchase, revision: 1, source_revision: 1,
-    } }]);
+    } });
+    expect(commands[1]).toMatchObject({ action: 'edit_purchase', payload: { receipt_id: id.purchase, revision: 2, notes: 'Merged order' } });
 });
 
 test('edits size variants while retaining historical quantities', async ({ page }) => {
@@ -748,7 +806,6 @@ test('product history keeps context on refresh, Back, return and Close', async (
     await detail.getByRole('link', { name: 'Purchase history', exact: true }).click();
     await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Dove Shampoo');
     const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
-    await expect(receipt).toContainText('2 of 3 lines');
     await receipt.click();
     await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toBeVisible();
     await expect(page.getByText('Tissues · Five boxes', { exact: true })).toHaveCount(0);

@@ -36,11 +36,13 @@ Apply `20261028063403_inventory_product_deletion.sql` before releasing the UI. I
 
 ## Purchase history
 
+Use **Purchase date** to show receipts from one calendar day. It works alongside the **Product** filter. Both selections survive refresh, and **Clear** in the calendar restores all dates, including receipts with an unknown date.
+
 Receipts start collapsed and show the date, line count and receipt total. When some prices are unknown, the row shows the known total. Select the receipt to reveal its items. Double-click the receipt summary or choose **Edit purchase** in **Purchase actions** to open the editor. When filtered by product, the expanded receipt shows the matching lines, the summary identifies how many lines match, and editing opens the complete receipt.
 
 **Order details** in Add stock and Edit purchase contain optional store, order reference and notes. The receipt summary shows the store and reference, and expanding the receipt reveals its notes. The receiving cart flags the same size or pack already in the draft or recorded within seven days of the selected purchase date. The hint shows the recorded date, quantity and line total. Paid items and freebies can share a receipt, with a zero price for each freebie.
 
-Choose **Merge purchases** from the receipt you want to keep. The other receipt must have the same purchase date and stock source. The combined receipt may contain up to 50 lines. Conflicting order details or Finance links must be resolved before merging. The merge keeps compatible order details and the existing Finance link. It retains purchase-item IDs, original prices, remaining stock, snapshots and usage records. Finance access is required if either receipt is linked to an expense.
+Open **Edit purchase** on the receipt you want to keep, then choose **Merge purchases**. Save any edits before merging. After the merge, the editor reloads the combined receipt. The other receipt must have the same purchase date and stock source. The combined receipt may contain up to 50 lines. Conflicting order details or Finance links must be resolved before merging. The merge keeps compatible order details and the existing Finance link. It retains purchase-item IDs, original prices, remaining stock, snapshots and usage records. Finance access is required if either receipt is linked to an expense.
 
 **Delete purchase** asks for confirmation before removing the receipt and its unopened stock. Receipts with in-use or finished stock cannot be deleted. Linked Finance expenses and catalogue products remain available.
 
@@ -186,7 +188,7 @@ Validation passed: 745 application tests including 63 Inventory tests, the popul
 
 ## Stock duration cells show numeric days, 26 October 2026
 
-The shelf heading is Stock lasts (approx.). Cells contain only numeric estimates, or No estimate yet when unavailable. The usage calculation and its detailed basis are unchanged; a zero estimate is only the existing calculated result, never a replacement for missing history.
+The shelf table heading is Stock lasts (approx.). Cells show the numeric estimate or `-` when unavailable. A zero estimate is a calculated result.
 
 ## Product deletion rollout, 28 October 2026
 

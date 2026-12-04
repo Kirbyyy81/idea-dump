@@ -22,13 +22,13 @@ export function UsageHistory({ data, productId, onAction }: { data: InventoryDat
         })}
     </div>;
 }
-export function PurchaseHistory({ data, productId, canLinkFinance, onLink, onEdit, onMerge, onDelete }: {
+export function PurchaseHistory({ data, productId, purchaseDate, canLinkFinance, onLink, onEdit, onDelete }: {
     data: InventoryData;
     productId?: string;
+    purchaseDate: string;
     canLinkFinance: boolean;
     onLink: (purchase: InventoryReceipt) => void;
     onEdit: (purchase: InventoryReceipt) => void;
-    onMerge: (purchase: InventoryReceipt) => void;
     onDelete: (purchase: InventoryReceipt) => void;
 }) {
     const itemsByReceipt = new Map<string, InventoryPurchase[]>();
@@ -38,29 +38,31 @@ export function PurchaseHistory({ data, productId, canLinkFinance, onLink, onEdi
         else itemsByReceipt.set(item.receipt_id, [item]);
     }
     const receipts = inventoryReceipts(data).flatMap((purchase) => {
+        if (purchaseDate && purchase.purchased_on !== purchaseDate) return [];
         const items = itemsByReceipt.get(purchase.id) ?? [];
         const visibleItems = productId ? items.filter((item) => item.product_id === productId) : items;
         return visibleItems.length ? [{ purchase, items, visibleItems }] : [];
     });
 
-    if (!receipts.length) return <p className="text-sm text-text-secondary">No purchases recorded yet.</p>;
+    if (!receipts.length) return <p className="text-sm text-text-secondary">
+        {productId || purchaseDate ? 'No purchases match your filters.' : 'No purchases recorded yet.'}
+    </p>;
 
     return <div className="space-y-2">
         {receipts.map(({ purchase, items, visibleItems }) => (
             <PurchaseHistoryRow key={`${productId ?? 'all'}:${purchase.id}`} purchase={purchase} items={items} visibleItems={visibleItems}
                 onEdit={() => onEdit(purchase)} onLink={canLinkFinance ? () => onLink(purchase) : undefined}
-                onMerge={() => onMerge(purchase)} onDelete={() => onDelete(purchase)} />
+                onDelete={() => onDelete(purchase)} />
         ))}
     </div>;
 }
 
-function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onMerge, onDelete }: {
+function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onDelete }: {
     purchase: InventoryReceipt;
     items: InventoryPurchase[];
     visibleItems: InventoryPurchase[];
     onEdit: () => void;
     onLink?: () => void;
-    onMerge: () => void;
     onDelete: () => void;
 }) {
     const [expanded, setExpanded] = useState(false);
@@ -70,9 +72,6 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onM
     const order = [purchase.store_name, purchase.order_reference].filter(Boolean).join(' · ');
     const knownPrices = items.flatMap((item) => item.total_paid === null ? [] : [item.total_paid]);
     const total = knownPrices.reduce((sum, price) => sum + price, 0);
-    const lineCount = visibleItems.length === items.length
-        ? `${items.length} ${items.length === 1 ? 'line' : 'lines'}`
-        : `${visibleItems.length} of ${items.length} lines`;
 
     return <section className="rounded-lg border border-border-default bg-bg-surface">
         <div className="flex items-center gap-1 pr-1 sm:pr-2">
@@ -86,25 +85,21 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onM
                         setExpanded((open) => !open);
                         onEdit();
                     }}
-                    className="flex min-h-14 w-full select-none items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-strong sm:gap-3">
+                    className="flex min-h-14 w-full cursor-pointer select-none items-center gap-2 rounded-md px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-strong sm:gap-3">
                     <ChevronDown size={16} aria-hidden="true" className={`shrink-0 ${expanded ? 'rotate-180' : ''}`} />
                     <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">{title} · {date}</span>
                         {order && <span className="block break-words text-xs font-medium">{order}</span>}
-                        <span className="block text-xs font-normal text-text-secondary">{lineCount}</span>
                     </span>
                     <span className="text-right">
                         <span className="block text-sm font-semibold tabular-nums">{knownPrices.length ? money(total) : 'Price unknown'}</span>
-                        {knownPrices.length > 0 && <span className="block text-xs font-normal text-text-secondary">
-                            {knownPrices.length === items.length ? 'Receipt total' : 'Known total'}
-                        </span>}
+                        {knownPrices.length > 0 && knownPrices.length < items.length && <span className="block text-xs font-normal text-text-secondary">Known total</span>}
                     </span>
                 </button>
             </h3>
             <ActionMenu portal label="Purchase actions" items={[
                 { label: 'Edit purchase', onSelect: onEdit },
                 ...(onLink ? [{ label: purchase.finance_transaction_id ? 'Change Finance link' : 'Link Finance expense', onSelect: onLink }] : []),
-                { label: 'Merge purchases', onSelect: onMerge },
                 { label: 'Delete purchase', onSelect: onDelete },
             ]} />
         </div>
