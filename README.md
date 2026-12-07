@@ -1,33 +1,38 @@
-# IdeaDump
+# 💡 IdeaDump
 
-IdeaDump is a private web workspace for tracking projects, personal spending, household supplies, and film photography. Sign in once and the dashboard shows the tools your account can use. A developer can follow a ticket back to its project or inspect a mobile app log. Someone recording a purchase can track both what they spent and how much stock is left on the shelf.
+**Which ticket needs a fix? Where did this month’s money go? Which roll is still at the lab?**
 
-[Explore the modules](#what-you-can-do) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Developer guide](#development)
+IdeaDump is a private workspace for the projects you build and the things you keep track of outside work. Sign in and your dashboard shows the modules you can use. You can trace a failed request down to the original log line, or look up what you paid for the last bottle on your shelf.
+
+[🧭 Explore the modules](#what-you-can-do) · [⚙️ How it works](#how-it-works) · [🚀 Run locally](#run-locally) · [🛠️ Developer guide](#development)
 
 ## What you can do
 
 | Area | What you can do |
 | --- | --- |
-| Projects and tickets | Keep a project's requirements, notes, repository, and deployment link together. Open tickets against it and track their priority and status. |
-| Weekly Logs and API Tools | Record work and lessons learned, filter entries by date or author type, and export a week to Markdown. Generate revocable API keys for external tools that submit projects or work logs. |
-| [Finance](document/FINANCE_MODULE.md) | Record a payment manually or extract it from a screenshot. Review uncertain matches and duplicates, split an expense across categories, and see how spending compares with your budgets. |
-| [Inventory](document/INVENTORY_MODULE.md) | Receive purchases, see what's unopened or in use, and compare unit prices across pack sizes. Link an inventory purchase to an existing Finance expense. |
-| [Film Journal](app/film) | Follow a roll from the camera through processing, record lab costs, and browse scans from a linked Google Drive folder. |
-| [Log Viewer](document/LOG_VIEWER.md) | Paste or upload Yes Shop, USSP, or generic logs. Inspect paired requests and responses, open JSON embedded inside a string, and jump to the original lines. Its Barcode Generator turns case-sensitive identifiers such as `GalFlip512BB25185` into Code 128 barcodes. |
-| [Article Creation](app/article-creation) | Estimate reading time, turn a title into a slug or image name, and generate table-of-contents anchors. |
-| [Documentation](document/NOTION_VIEWER_SETUP.md) | Browse and search a private Notion document library in read-only mode. |
-| Access Control and Settings | Administrators manage roles and per-user module access. Account settings include profile details and an interactive API reference at `/settings/docs`. |
+| 🎟️ Projects and tickets | Keep a project's requirements, notes, repository, and deployment link together. Open tickets against it and track their priority and status. |
+| 🗓️ Weekly Logs and API Tools | Record work and lessons learned, filter entries by date or author type, and export a week to Markdown. Generate revocable API keys for external tools that submit projects or work logs. |
+| 💰 [Finance](document/FINANCE_MODULE.md) | Record a payment manually or extract it from a screenshot. Review uncertain matches and duplicates, split an expense across categories, and see how spending compares with your budgets. |
+| 📦 [Inventory](document/INVENTORY_MODULE.md) | Receive purchases, see what's unopened or in use, and compare unit prices across pack sizes. Link an inventory purchase to an existing Finance expense. |
+| 🎞️ [Film Journal](app/film) | Follow a roll from the camera through processing, record lab costs, and browse scans from a linked Google Drive folder. |
+| 🔎 [Log Viewer](document/LOG_VIEWER.md) | Paste or upload Yes Shop, USSP, or generic logs. Inspect paired requests and responses, open JSON embedded inside a string, and jump to the original lines. Its Barcode Generator turns case-sensitive identifiers such as `GalFlip512BB25185` into Code 128 barcodes. |
+| ✍️ [Article Creation](app/article-creation) | Estimate reading time, turn a title into a slug or image name, and generate table-of-contents anchors. |
+| 📚 [Documentation](document/NOTION_VIEWER_SETUP.md) | Browse and search a private Notion document library in read-only mode. |
+| 🔑 Access Control and Settings | Administrators manage roles and per-user module access. Account settings include profile details and an interactive API reference at `/settings/docs`. |
 
 ## How it works
 
 The web app uses Next.js, React, and TypeScript. Supabase Auth handles sign-in. The dashboard and sidebar use the account's module permissions, and server-side access checks protect the underlying data. Next.js reads and writes application records in Postgres using server-only credentials.
 
-Two workflows show why the repo also contains a background service and browser tools.
+### 🧾 Follow a payment screenshot
 
-- **From screenshot to expense.** Share payment screenshots to the installed Android web app and choose **Process images**. The files go to private storage and a queue. A separate [OCR service](services/finance-ocr/README.md) on Render extracts transaction details in the background. You can leave after queuing, then check Finance for confirmed transactions, items needing review, duplicates, or failures. On iPhone and iPad, upload screenshots from Finance.
-- **From log file to response.** Open Log Viewer, upload a file, and select a request to inspect its response. Parsing, pairing, and JSON formatting happen in the browser. The log contents and parsing dictionaries stay on the device.
+On Android, share a payment screenshot to the installed IdeaDump web app and choose **Process images**. Once the screenshot is queued, you can close the app. The [OCR service](services/finance-ocr/README.md) on Render reads the image from private storage and extracts the transaction details. When you return to Finance, you can see what was recorded, what needs review, and whether anything failed or was flagged as a duplicate. On iPhone and iPad, start with the screenshot uploader in Finance.
 
-The optional [native Android companion](android/README.md) can capture supported payment notifications after pairing with Finance. It also displays synchronized lyrics on Android Auto. Sharing screenshots uses the installed web app and does not require the native companion.
+### 🔎 Look inside a response
+
+Suppose a Yes Shop response contains a whole JSON document inside a quoted string. Paste the log into Log Viewer, select the paired response, and choose **Show JSON** to read its fields without untangling escape characters. Use a line reference to jump back to the original text. Parsing and formatting happen in your browser, so the log contents and parsing dictionaries stay on your device.
+
+> 📱 **On the road?** The optional [Android companion](android/README.md) can display synchronized lyrics on Android Auto. It can also capture supported payment notifications when paired with Finance. Screenshot sharing works with the installed web app alone.
 
 ## Run locally
 
