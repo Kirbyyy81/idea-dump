@@ -1269,6 +1269,8 @@ The existing global Finance rejection bridge consumes the recovery marker on the
 
 ## Editing split transactions
 
+Split a confirmed payment into two to ten allocations. Each allocation needs at least one sen, so a five-sen payment can have up to five allocations. Apply `20261207031927_finance_split_part_limit.sql` before releasing the application change.
+
 Split allocations use the same compact ledger, dashboard and budget row presentation as regular transactions. Allocation notes and split labels are shown inside editing, keeping row height consistent. Edit or double-click on any allocation opens `/finance/transactions/edit?id=<original-payment-id>`. The normal transaction form shows the original payment, including its reference, plus a separate Split payments section with each allocation's amount, category, notes and tags. Changing the original amount requires balancing the allocation amounts before Save changes is enabled. Manage split retains the existing dedicated removal/restore flow.
 
 `finance_get_split_transaction_edit` loads the original form and allocation version in one database snapshot. The server-only `finance_update_split_transaction` takes the per-owner ledger lock, rejects stale or removed splits, freezes due budgets, and calls the reviewed ordinary transaction and allocation writers in one transaction. A transient unsplit state stays inside that transaction. Invalid references or totals roll back original fields, tags, foreign details and all allocations together. Allocation IDs remain stable; saved ledger accounting continues to use allocation rows. Direct original-payment financial writes remain guarded.

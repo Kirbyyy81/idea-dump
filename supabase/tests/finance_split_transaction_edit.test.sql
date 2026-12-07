@@ -83,6 +83,20 @@ begin
   update public.finance_transactions set amount=1 where id=payment and user_id=u;
   raise exception 'direct unbalanced change accepted'; exception when check_violation then null;
  end;
+ old_version:=context->'split'->>'version';
+ select jsonb_agg(jsonb_build_object('amount',case when n=11 then '10.00' else '3.00' end,'tag_ids','[]'::jsonb)) into parts
+  from generate_series(1,11) n;
+ begin
+  perform public.finance_update_split_transaction(u,payment,old_version,input,parts);
+  raise exception 'eleventh part accepted';
+ exception when invalid_parameter_value then
+  perform pg_temp.check_split_edit(sqlerrm='Choose 2 to 10 parts','eleven balanced parts rejected by limit');
+ end;
+ perform pg_temp.check_split_edit(public.finance_get_split_transaction_edit(u,payment)=context,'over-limit edit rolls back original and allocations');
+ select jsonb_agg(jsonb_build_object('amount','4.00','tag_ids','[]'::jsonb)) into parts from generate_series(1,10);
+ perform public.finance_update_split_transaction(u,payment,old_version,input,parts);
+ perform pg_temp.check_split_edit((select count(*)=10 and sum(amount)=40 from public.finance_ledger_entries where user_id=u),
+  'ten parts in normal edit preserve ledger total');
  perform pg_temp.check_split_edit((select to_jsonb(x)=frozen from public.finance_budget_cycles x where id=c),'frozen row unchanged by retries');
  perform finance_private.check_split_total(payment,u);
 end $$;

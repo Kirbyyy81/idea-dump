@@ -45,7 +45,7 @@ try {
     const original = await snapshot();
     assert.equal(await snapshot(expense, other), null);
     await assert.rejects(write(original.version, [part('20.00'), part('14.32')], expense, other), /Payment not found/);
-    await assert.rejects(write(original.version, [part('1'), part('2'), part('3'), part('28.32')]), /two or three/);
+    await assert.rejects(write(original.version, [...Array.from({ length: 10 }, () => part('1')), part('24.32')]), /Choose 2 to 10 parts/);
     await assert.rejects(write(original.version, [part('20.00'), part('14.31')]), /add up/);
     await assert.rejects(write(original.version, [part('20.00'), part('14.32', shopping, [alienTag])]), /valid tags/);
     assert.deepEqual(await snapshot(), original, 'invalid writes preserve the original and roll back all allocations');
@@ -104,11 +104,14 @@ try {
     assert.equal(reimport.status, 'review');
     assert.equal(await value('select payload->>\'duplicate_transaction_id\' value from public.finance_candidate_transactions where id=$1', [reimport.candidate_id]), expense);
 
-    await write(split.version, [part('10', food), part('14.32', shopping), part('10', food)]);
-    const triple = await snapshot();
-    assert.equal(triple.parts.length, 3);
-    assert.equal(triple.parts[0].id, split.parts[0].id);
-    await write(triple.version, [part('20', food), part('14.32', shopping)]);
+    await write(split.version, [...Array.from({ length: 9 }, () => part('2', food, [gifts])), part('16.32', shopping)]);
+    const expanded = await snapshot();
+    assert.equal(expanded.parts.length, 10);
+    assert.equal(expanded.parts[0].id, split.parts[0].id);
+    assert.equal(await value("select sum(amount)::text value from public.finance_ledger_entries where user_id=$1 and direction='expense'", [owner]), '34.32');
+    assert.equal(await value('select sum(amount)::text value from public.finance_budget_matching($1,$2,null,null)', [owner, matchingBudget]), '18.00');
+    assert.deepEqual(await frozen(), frozenBefore);
+    await write(expanded.version, [part('20', food), part('14.32', shopping)]);
     assert.equal((await snapshot()).parts.length, 2);
     await write((await snapshot()).version, null);
     const restored = await snapshot();
@@ -117,9 +120,9 @@ try {
     await assert.rejects(write(original.version, [part('20'), part('14.32')]), /Payment changed/);
 
     const originalIncome = await snapshot(income);
-    await write(originalIncome.version, [part('15'), part('9.32'), part('10')], income);
+    await write(originalIncome.version, [...Array.from({ length: 9 }, () => part('1')), part('25.32')], income);
     const incomeSplit = await snapshot(income);
-    assert.equal(incomeSplit.parts.length, 3);
+    assert.equal(incomeSplit.parts.length, 10);
     assert.equal(await value("select sum(amount)::text value from public.finance_ledger_entries where user_id=$1 and direction='income'", [owner]), '34.32');
     await write(incomeSplit.version, [part('15'), part('19.32')], income);
     assert.equal((await snapshot(income)).parts.length, 2);

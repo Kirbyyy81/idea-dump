@@ -1,7 +1,7 @@
 import { toFinanceAmountMinorUnits } from '@/lib/finance/core/values';
 
 export const MIN_SPLIT_PARTS = 2;
-export const MAX_SPLIT_PARTS = 3;
+export const MAX_SPLIT_PARTS = 10;
 
 export function financeSplitHref(paymentId: string) {
     return `/finance/transactions/split?id=${encodeURIComponent(paymentId)}`;

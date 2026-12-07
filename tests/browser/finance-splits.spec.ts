@@ -60,10 +60,12 @@ for (const direction of ['income', 'expense'] satisfies FinanceTransactionDirect
         await second.getByRole('heading', { name: 'Part 2' }).click();
 
         if (direction === 'income') {
-            await page.getByRole('button', { name: 'Add part' }).click();
-            const third = page.getByRole('group', { name: 'Part 3', exact: true });
-            await expect(third.getByText(tripTag.name)).toBeVisible();
-            await third.getByRole('textbox', { name: /Amount/ }).fill('10');
+            for (let number = 3; number <= 10; number++) {
+                await page.getByRole('button', { name: 'Add part' }).click();
+                const part = page.getByRole('group', { name: `Part ${number}`, exact: true });
+                await expect(part.getByText(tripTag.name)).toBeVisible();
+                await part.getByRole('textbox', { name: /Amount/ }).fill('1.25');
+            }
             await expect(page.getByRole('button', { name: 'Add part' })).toHaveCount(0);
         }
         await notes.press('Enter');
@@ -72,10 +74,23 @@ for (const direction of ['income', 'expense'] satisfies FinanceTransactionDirect
             { amount: '20', category_id: food.id, notes: payment.notes, tag_ids: [tripTag.id] },
             { amount: direction === 'income' ? '4.32' : '14.32', category_id: shopping.id, notes: 'Separate payment note', tag_ids: [] },
         ];
-        if (direction === 'income') expected.push({ amount: '10', category_id: null, notes: null, tag_ids: [tripTag.id] });
+        if (direction === 'income') expected.push(...Array.from({ length: 8 }, () =>
+            ({ amount: '1.25', category_id: null, notes: null, tag_ids: [tripTag.id] })));
         expect(saved).toEqual(expected);
     });
 }
+
+test('limits small payments to one part per sen', async ({ page }) => {
+    const initial: FinanceTransactionSplit = { version: '1'.repeat(32), payment: { ...payment, amount: '0.05' }, parts: [] };
+    await page.addInitScript(initial => Object.assign(window, { splitInitial: initial }), initial);
+    await page.goto(editUrl);
+
+    const addPart = page.getByRole('button', { name: 'Add part' });
+    for (let number = 3; number <= 5; number++) await addPart.click();
+    await expect(addPart).toHaveCount(0);
+    for (const amount of await page.getByRole('textbox', { name: /Amount/ }).all()) await amount.fill('0.01');
+    await expect(page.getByRole('button', { name: 'Save split' })).toBeEnabled();
+});
 
 test('opens shared split actions from any part, reloads a stale edit and confirms restoration', async ({ page }) => {
     const initial: FinanceTransactionSplit = { version: '1'.repeat(32), payment, parts: [

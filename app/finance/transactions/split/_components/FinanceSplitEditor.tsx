@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { FinanceSplitFields, persistSplitDraft, splitDraft } from '@/app/finance/_components/FinanceSplitFields';
+import { FinanceSplitFields, persistSplitDraft, splitDraft, splitDraftBalances } from '@/app/finance/_components/FinanceSplitFields';
 import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/atoms/Button';
@@ -37,9 +37,7 @@ export function FinanceSplitEditor({ initialSplit, loadError }: {
     const payment = split?.payment;
     const existing = Boolean(split?.parts.length);
     const total = parseFinanceSplitAmount(payment?.amount)?.minorUnits ?? BigInt(0);
-    const amounts = parts.map(part => parseFinanceSplitAmount(part.amount)?.minorUnits ?? null);
-    const remaining = total - amounts.reduce<bigint>((sum, amount) => sum + (amount ?? BigInt(0)), BigInt(0));
-    const canSave = total >= BigInt(MIN_SPLIT_PARTS) && amounts.every(amount => amount !== null) && remaining === BigInt(0);
+    const canSave = splitDraftBalances(parts, payment?.amount ?? '');
     const formatted = (amount: number | string) => formatCurrency(Number(amount), payment?.currency || 'MYR');
 
     const reload = async () => {

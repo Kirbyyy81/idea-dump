@@ -9,7 +9,7 @@ import { MAX_SPLIT_PARTS, MIN_SPLIT_PARTS, parseFinanceSplitAmount } from './spl
 
 export function parseFinanceSplitParts(value: unknown): FinanceSplitAllocation[] {
     if (!Array.isArray(value) || value.length < MIN_SPLIT_PARTS || value.length > MAX_SPLIT_PARTS) {
-        throw new FinanceServiceError('Choose two or three parts.', 422);
+        throw new FinanceServiceError(`Choose ${MIN_SPLIT_PARTS} to ${MAX_SPLIT_PARTS} parts.`, 422);
     }
     return value.map((entry: unknown) => {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
