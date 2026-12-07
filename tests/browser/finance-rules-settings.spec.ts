@@ -94,7 +94,7 @@ test('keeps selections and the rule draft when switching sections, then saves th
     await newRule.click();
     await expect(ruleName).toHaveValue('Toll payments');
     await expect(matchText).toHaveValue('PayDirect Toll');
-    await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+    await matchText.press('Enter');
     await expect(page.getByText('Rule added', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(ruleName).toHaveValue('');
@@ -134,7 +134,11 @@ test('creates, edits and pauses a configurable screenshot rule', async ({ page }
     await page.getByRole('combobox', { name: 'Match type' }).click();
     await page.getByRole('option', { name: 'Screenshot text', exact: true }).click();
     await page.getByRole('textbox', { name: /^Required screenshot text/ }).fill('Transaction Type Usage');
-    await page.getByRole('textbox', { name: 'Additional markers' }).fill('40_KVMRT\nKJ LINE');
+    const markers = page.getByRole('textbox', { name: 'Additional markers' });
+    await markers.fill('40_KVMRT');
+    await markers.press('Enter');
+    await page.keyboard.insertText('KJ LINE');
+    await expect(markers).toHaveValue('40_KVMRT\nKJ LINE');
     await page.getByRole('textbox', { name: 'Set merchant' }).fill('Rapid KL');
     for (const [field, option] of [['Set source', 'TnG Card'], ['Set category', 'Transport'], ['Set direction', 'Expense']]) {
         await page.getByRole('combobox', { name: field, exact: true }).click();

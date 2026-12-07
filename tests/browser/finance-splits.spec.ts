@@ -46,11 +46,15 @@ for (const direction of ['income', 'expense'] satisfies FinanceTransactionDirect
         await second.getByRole('textbox', { name: /Amount/ }).fill('14.31');
         await expect(page.getByRole('status').filter({ hasText: /Remaining to allocate: RM\s*0.01/ })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Save split' })).toBeDisabled();
+        const notes = second.getByRole('textbox', { name: 'Payment notes' });
+        await notes.press('Enter');
+        await expect(notes).toHaveValue('');
+        expect(saved).toBeUndefined();
 
         await second.getByRole('textbox', { name: /Amount/ }).fill(direction === 'income' ? '4.32' : '14.32');
         await second.getByRole('combobox', { name: 'Category' }).click();
         await page.getByRole('option', { name: 'Shopping', exact: true }).click();
-        await second.getByRole('textbox', { name: 'Payment notes' }).fill('Separate payment note');
+        await notes.fill('Separate payment note');
         await second.getByRole('button', { name: 'Choose tags', exact: true }).click();
         await second.getByRole('button', { name: tripTag.name, exact: true }).click();
         await second.getByRole('heading', { name: 'Part 2' }).click();
@@ -62,7 +66,7 @@ for (const direction of ['income', 'expense'] satisfies FinanceTransactionDirect
             await third.getByRole('textbox', { name: /Amount/ }).fill('10');
             await expect(page.getByRole('button', { name: 'Add part' })).toHaveCount(0);
         }
-        await page.getByRole('button', { name: 'Save split' }).click();
+        await notes.press('Enter');
         await expect(page).toHaveURL('/finance/transactions');
         const expected: FinanceSplitAllocation[] = [
             { amount: '20', category_id: food.id, notes: payment.notes, tag_ids: [tripTag.id] },

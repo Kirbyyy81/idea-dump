@@ -37,8 +37,10 @@ test('manual entry opens foreign fields only for a travel tag and saves both amo
     expect(body).toBeUndefined();
     await page.getByLabel('Foreign amount', { exact: true }).fill('1600.00');
     await expect(page.getByText('TWD 1,600.00 · 1 TWD = MYR 0.125475')).toBeVisible();
-    await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
-    await expect.poll(() => body).toMatchObject({ ...foreign, amount: 200.76, tag_ids: [travelTag.id, plainTag.id].sort() });
+    const notes = page.getByRole('textbox', { name: 'Notes', exact: true });
+    await notes.fill('Lunch on the trip');
+    await notes.press('Enter');
+    await expect.poll(() => body).toMatchObject({ ...foreign, amount: 200.76, notes: 'Lunch on the trip', tag_ids: [travelTag.id, plainTag.id].sort() });
 });
 
 test('ledger groups source, category and tags and shows the MYR charge, with foreign details in the editor', async ({ page }, info) => {
@@ -143,8 +145,10 @@ for (const intakeSource of ['notification', 'screenshot'] as const) {
         await expect(page.getByLabel('Foreign currency', { exact: true })).toHaveValue('TWD');
         await expect(page.getByLabel('Foreign amount', { exact: true })).toHaveValue('1600');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        await page.getByRole('button', { name: 'Confirm transaction', exact: true }).click();
-        await expect.poll(() => body).toMatchObject({ ...foreign, action: 'confirm', amount: 200.76 });
+        const notes = page.getByRole('textbox', { name: 'Notes', exact: true });
+        await notes.fill('Checked the charge');
+        await notes.press('Enter');
+        await expect.poll(() => body).toMatchObject({ ...foreign, action: 'confirm', amount: 200.76, notes: 'Checked the charge' });
     });
 
     test(`review hides foreign fields for a ${intakeSource} without detected foreign details`, async ({ page }) => {

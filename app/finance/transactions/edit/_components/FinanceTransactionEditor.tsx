@@ -3,7 +3,8 @@ import { FinanceSplitFields, persistSplitDraft, splitDraft, splitDraftBalances }
 import { financeSplitHref } from '@/lib/finance/transactions/splitValues';
 import { FinanceTransferLink } from '@/app/finance/_components/FinanceTransferLink';
 
-import { type FormEvent, type KeyboardEvent, useMemo, useState, useTransition } from 'react';
+import { type FormEvent, useMemo, useState, useTransition } from 'react';
+import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FinanceForeignFields } from '@/app/finance/_components/FinanceForeignFields';
@@ -203,16 +204,6 @@ export function FinanceTransactionEditor({
         }
     };
 
-    const submitNotesOnEnter = (event: KeyboardEvent<HTMLFormElement>) => {
-        const field = event.target;
-        if (!(field instanceof HTMLTextAreaElement) || field.form !== event.currentTarget
-            || event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing
-            || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
-
-        event.preventDefault();
-        if (!event.repeat && !isSaving) event.currentTarget.requestSubmit();
-    };
-
     const backAction = (
         <Link href="/finance/transactions" className="btn-secondary">
             <BackDoodleIcon size={16} className="mr-2" />
@@ -256,7 +247,7 @@ export function FinanceTransactionEditor({
                         retry={refreshReferenceData}
                     />
                 ) : form ? (
-                    <form onSubmit={saveTransaction} onKeyDown={submitNotesOnEnter} noValidate>
+                    <form onSubmit={saveTransaction} onKeyDown={submitFinanceFormOnEnter} noValidate>
                         <Card className="p-5">
                             {initialSplit && <h2 id="original-payment" className="mb-4 text-base font-bold">Original payment</h2>}
                             <FinanceFormErrorSummary errors={fieldErrors} />

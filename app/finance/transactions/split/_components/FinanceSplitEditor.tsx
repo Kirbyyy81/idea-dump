@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { FinanceSplitFields, persistSplitDraft, splitDraft } from '@/app/finance/_components/FinanceSplitFields';
+import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/atoms/Button';
 import { Card } from '@/components/atoms/Card';
@@ -102,7 +103,7 @@ export function FinanceSplitEditor({ initialSplit, loadError }: {
                     {payment.transfer_id ? <Card role="alert">Unlink the internal transfer before splitting this payment.</Card>
                         : total < BigInt(MIN_SPLIT_PARTS) ? <Card role="alert">This payment is too small to split.</Card>
                         : status !== 'ready' ? <FinanceReferenceDataState status={status} error={referenceError} retry={refresh} />
-                        : <form noValidate onSubmit={submit} className="space-y-4" aria-busy={busy}>
+                        : <form noValidate onSubmit={submit} onKeyDown={submitFinanceFormOnEnter} className="space-y-4" aria-busy={busy}>
                             <FinanceSplitFields payment={payment} parts={parts} setParts={setParts} disabled={busy} />
                             {error && <p role="alert" className="text-sm text-error">{error}</p>}
                             <div className="flex flex-wrap items-center justify-end gap-2">

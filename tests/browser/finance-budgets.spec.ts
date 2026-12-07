@@ -203,7 +203,8 @@ test('create, edit, archive, frozen history and restore', async ({ page }, testI
     await dialog.getByRole('switch', { name: 'Uncategorised' }).click();
     await dialog.getByLabel('Match selected filters').click();
     await page.getByRole('option', { name: 'Match any (OR)', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Create budget', exact: true }).click();
+    await expect(dialog.getByLabel('Match selected filters')).toBeFocused();
+    await dialog.getByLabel('Budget amount (MYR)').press('Enter');
     await page.getByRole('button', { name: 'View Everyday spending' }).click();
     await expect(page.getByRole('region', { name: 'Everyday spending details' })).toBeVisible();
     const transactionsToggle = page.getByRole('region', { name: 'Everyday spending details' }).locator('summary');

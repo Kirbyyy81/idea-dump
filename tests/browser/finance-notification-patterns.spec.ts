@@ -205,13 +205,14 @@ test('edits extraction formats with a terminal notes field',async({page})=>{
  const dialog=page.getByRole('dialog',{name:'Edit notification pattern'});
  await expect(dialog.getByLabel('Matching format')).toHaveValue('[amount] received from [payee name] for [notes]');
  await dialog.getByLabel('Matching format').fill('[amount][payee name]');
- await dialog.getByRole('button',{name:'Save pattern',exact:true}).click();
+ await dialog.getByLabel('Matching format').press('Enter');
  await expect(dialog.getByRole('alert')).toContainText('Separate fields');expect(saved).toBeUndefined();
  await dialog.getByLabel('Matching format').fill('[amount] received from [payee name] for ');
  await dialog.getByRole('combobox',{name:'Insert field',exact:true}).click();
  await page.getByRole('option',{name:'notes',exact:true}).click();
+ await expect(dialog.getByRole('combobox',{name:'Insert field',exact:true})).toBeFocused();
  await expect(dialog.getByLabel('Matching format')).toHaveValue('[amount] received from [payee name] for [notes]');
- await dialog.getByRole('button',{name:'Save pattern',exact:true}).click();
+ await dialog.getByLabel('Matching format').press('Enter');
  await expect(dialog).toHaveCount(0);
  expect(saved).toMatchObject({kind:'extract',id:notes.id,revision:2,source_id:source,definition:notes.definition});
 });

@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, type FormEvent } from 'react';
+import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
 import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
 import { Textarea } from '@/components/atoms/Textarea';
@@ -37,7 +38,7 @@ export function NotificationPatternForm({ sourceId, pattern, onClose, onSaved }:
         finally{setSaving(false);}
     }
     return <FormDialog title="Edit notification pattern" onClose={onClose} busy={saving}>
-        <form onSubmit={save} className="space-y-4">
+        <form onSubmit={save} onKeyDown={submitFinanceFormOnEnter} className="space-y-4">
             <Input label="Rule name" value={name} onChange={event=>setName(event.target.value)} required maxLength={100} disabled={saving}/>
             <Textarea ref={field} label="Matching format" value={format} onChange={event=>setFormat(event.target.value)} required maxLength={3000} disabled={saving}
                 description="Use fields for changing values. Put [notes] last to capture the trailing description."/>
