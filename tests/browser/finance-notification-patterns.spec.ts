@@ -138,6 +138,12 @@ test('queue retry checks all items in order, including screenshots, and keeps fa
  await expect(page.getByRole('button', { name: 'Retry rules', exact: true })).toHaveCount(0);
  await retry.click();
  await expect(retry).toBeDisabled();
+ await expect(retry).toHaveAttribute('aria-busy', 'true');
+ const loaderDots = retry.locator('.animate-bounce');
+ await expect(loaderDots).toHaveCount(3);
+ await expect(loaderDots.first()).toBeVisible();
+ const labelColor = await retry.evaluate(button => getComputedStyle(button).color);
+ await expect(loaderDots.first()).toHaveCSS('background-color', labelColor);
  await expect(page.getByRole('status')).toHaveCount(0);
  await expect.poll(() => attempts).toEqual([added.id]);
  releaseFirst();
@@ -148,6 +154,7 @@ test('queue retry checks all items in order, including screenshots, and keeps fa
  await expect(page.getByRole('button', { name: /Offline shop/ })).toHaveAttribute('aria-pressed', 'true');
  await expect(page.getByRole('button', { name: /Receipt shop/ })).toContainText('Strong duplicate match');
  await expect(retry).toBeEnabled();
+ await expect(loaderDots).toHaveCount(0);
 });
 
 test('edits, disables, restores and creates saved ignore rules',async({page},info)=>{
