@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.21.2](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.21.1...idea-dump-v0.21.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ci:** classify sonar sources and tests ([a467618](https://github.com/Kirbyyy81/idea-dump/commit/a4676188c89004e72d8ece92d1d4a2dc856e3bb3))
+* **ci:** exclude test harnesses from coverage ([9025b3c](https://github.com/Kirbyyy81/idea-dump/commit/9025b3c1c40ab6d2ed7e85cdbd2f740d1283bf77))
+* **ci:** remove vulnerable glob dependency ([31086c4](https://github.com/Kirbyyy81/idea-dump/commit/31086c4b3f079552df806ee626b5f5d4612937f0))
+* **deps:** update dompurify ([e2cdaec](https://github.com/Kirbyyy81/idea-dump/commit/e2cdaec013342ca9abcde6309d13b995d9ab9049))
+* **finance:** cover form and receipt checks ([00d7692](https://github.com/Kirbyyy81/idea-dump/commit/00d769228d3eadeaa230b41575e729ab11e67a02))
+* **finance:** distinguish rail fare references ([252115f](https://github.com/Kirbyyy81/idea-dump/commit/252115fb900f00cd03540e3e9daeb649470e9dab))
+* **finance:** let users delete budgets ([d7a964b](https://github.com/Kirbyyy81/idea-dump/commit/d7a964b70db30b07f2e91057308bd5138e414b59))
+* **finance:** raise split limit to ten ([1566d71](https://github.com/Kirbyyy81/idea-dump/commit/1566d713bd3a93a6ea6936d6e1737c8bf64a8df7))
+* **finance:** save transaction edits on enter ([698cf34](https://github.com/Kirbyyy81/idea-dump/commit/698cf342dfebaa63564b367f1bc2e4fb663ec074))
+* **finance:** show archived budget spending ([e7d8468](https://github.com/Kirbyyy81/idea-dump/commit/e7d846866e40375f73fe4235d1ab4ff225fec848))
+* **finance:** submit forms on enter ([873cbad](https://github.com/Kirbyyy81/idea-dump/commit/873cbad7781fe6568d58650712bbf2c3de87ab9f))
+* **supabase:** align budget migration versions ([edf05ed](https://github.com/Kirbyyy81/idea-dump/commit/edf05ed8ca921196a4b31fb8aeb951db84d1f3ee))
+
 ## [0.21.1](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.21.0...idea-dump-v0.21.1) (2026-11-29)
 
 
