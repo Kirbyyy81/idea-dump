@@ -92,6 +92,7 @@ export interface FinanceRepository {
         transactionDate: string | null;
         sourceId: string | null;
         referenceNumber: string | null;
+        distinctReferences?: boolean;
     }): Promise<DuplicateAssessment>;
     finalize(input: FinalizeInput): Promise<OcrSuccessData>;
     readIntakeState(userId: string, intakeId: string): Promise<

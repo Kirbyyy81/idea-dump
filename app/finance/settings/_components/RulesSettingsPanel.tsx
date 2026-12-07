@@ -37,6 +37,7 @@ const initialForm = {
     pattern: '',
     screenshotMarkers: '',
     merchantName: '',
+    distinctReferences: false,
     source_id: '',
     category_id: '',
     direction: '' as FinanceTransactionDirection | '',
@@ -124,6 +125,7 @@ export function RulesSettingsPanel() {
         setForm({
             name: rule.name, match_type: rule.match_type, pattern: rule.pattern,
             screenshotMarkers: (rule.screenshot_markers ?? []).join('\n'), merchantName: rule.merchant_name ?? '',
+            distinctReferences: rule.distinct_references === true,
             source_id: rule.source_id ?? '', category_id: rule.category_id ?? '',
             direction: rule.direction ?? '', priority: String(rule.priority),
         });
@@ -140,10 +142,11 @@ export function RulesSettingsPanel() {
                 categoryId = persistedCategory.id;
                 upsertCategory(persistedCategory);
             }
-            const { screenshotMarkers, merchantName, ...values } = form;
+            const { screenshotMarkers, merchantName, distinctReferences, ...values } = form;
             const screenshotSettings = isScreenshotRule ? {
                 screenshot_markers: screenshotMarkers.split('\n').map(marker => marker.trim()).filter(Boolean),
                 merchant_name: merchantName,
+                distinct_references: distinctReferences,
             } : {};
             const { data } = await financeApiRequest<{ data: RuleWithRelations }>('/api/finance/rules', {
                 method: editingRule ? 'PUT' : 'POST',
@@ -210,6 +213,10 @@ export function RulesSettingsPanel() {
                             options={[{ value: '', label: 'Do not change' }, ...categoryOptions]} />
                         <Select label="Set direction" value={form.direction} onChange={direction => setForm({ ...form, direction: direction as FinanceTransactionDirection | '' })}
                             options={[{ value: '', label: 'Do not change' }, { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
+                        {isScreenshotRule ? <Toggle toggleLabel="Treat different references as separate transactions"
+                            className="h-auto min-h-10 py-2 text-left" checked={form.distinctReferences}
+                            description="Requires a source and merchant. If a reference is missing, Finance still checks for similar transactions."
+                            disabled={isSaving} onChange={distinctReferences => setForm({ ...form, distinctReferences })} /> : null}
                         <Input label="Priority" type="number" step="1" value={form.priority} onChange={event => setForm({ ...form, priority: event.target.value })} />
                         <div className="flex gap-2">
                             {editingRule ? <Button type="button" variant="secondary" onClick={resetForm} disabled={isSaving}>Cancel edit</Button> : null}
@@ -225,6 +232,7 @@ export function RulesSettingsPanel() {
                                         <div className="min-w-0">
                                             <h4 className="text-sm font-semibold">{rule.name}</h4>
                                             <p className="text-xs text-text-secondary">{rule.pattern}</p>
+                                            {rule.distinct_references && <p className="text-xs text-text-secondary">Different references are separate transactions</p>}
                                         </div>
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Button type="button" variant="ghost" aria-label={`Edit ${rule.name}`} disabled={isSaving} onClick={() => editRule(rule)}>Edit</Button>

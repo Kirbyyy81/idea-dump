@@ -1004,6 +1004,7 @@ export interface FinanceRule {
     pattern: string;
     screenshot_markers?: string[];
     merchant_name?: string | null;
+    distinct_references?: boolean;
     category_id: string | null;
     source_id: string | null;
     direction: FinanceTransactionDirection | null;
@@ -1024,6 +1025,7 @@ export interface FinanceRuleView extends Pick<
     | 'pattern'
     | 'screenshot_markers'
     | 'merchant_name'
+    | 'distinct_references'
     | 'category_id'
     | 'source_id'
     | 'direction'
@@ -1358,6 +1360,7 @@ export type FinanceOcrRule = Pick<
     | 'pattern'
     | 'screenshot_markers'
     | 'merchant_name'
+    | 'distinct_references'
     | 'category_id'
     | 'source_id'
     | 'direction'

@@ -654,6 +654,8 @@ Manual merchant-alias rules use merchant substring matching. Auto-created mercha
 
 To classify TnG rail receipts, use `Transaction Type Usage` as the required phrase and enter `40_KVMRT`, `KJ LINE`, and `PARAMOUNT LRT` on separate marker lines. Choose TnG Card, Transport, Rapid KL, and Expense for the results. These are account settings. Keep PayDirect Toll as its existing exact-phrase rule. Retry uses the latest settings for queued screenshots and may save complete transactions automatically.
 
+Turn on **Treat different references as separate transactions** when a screenshot rule sets a source and merchant that issue a distinct reference for each payment. For a matched screenshot, different references for that source and merchant skip the amount and date comparison. Equal references and identical screenshot evidence still count as duplicates. A missing reference keeps the standard comparison. Apply the forward reference-check migration before deploying the updated web app and OCR worker.
+
 Apply the forward screenshot-rules migration before deploying the web app and Finance OCR worker. The new rule rows are skipped by older workers and notification processing. Existing rule rows require no data changes.
 
 ### Confidence calculation

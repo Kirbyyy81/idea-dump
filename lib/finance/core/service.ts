@@ -6,7 +6,8 @@ import { confirmFinanceNotification, retryFinanceNotification } from '@/lib/fina
 import { PostgrestError } from '@supabase/supabase-js';
 import { canonicalFinanceCategoryName } from '@/lib/finance/catalog';
 import { aggregateFinanceDashboard, FinanceDashboardRow } from '@/lib/finance/dashboard';
-import { assessFinanceDuplicate, financeDuplicateColumns } from '@/lib/finance/transactions/duplicates';
+import { assessFinanceDuplicate, financeDuplicateColumns, normalizeFinanceMerchantKey, normalizeFinanceReferenceKey } from '@/lib/finance/transactions/duplicates';
+import { financeRuleMatches, usesDistinctFinanceReferences } from '@/lib/finance/core/ruleMatching';
 import {
     isManualTransactionReplay,
 } from '@/lib/finance/transactions/idempotency';
@@ -300,9 +301,12 @@ async function validateFinanceRuleTargets(
     }
 }
 
-function validateFinanceRuleSettings(input: Pick<FinanceRuleInput, 'match_type' | 'source_id' | 'category_id' | 'direction' | 'merchant_name' | 'screenshot_markers'>) {
-    if (input.match_type !== 'screenshot_text' && (input.merchant_name || input.screenshot_markers?.length)) {
+function validateFinanceRuleSettings(input: Pick<FinanceRuleInput, 'match_type' | 'source_id' | 'category_id' | 'direction' | 'merchant_name' | 'screenshot_markers' | 'distinct_references'>) {
+    if (input.match_type !== 'screenshot_text' && (input.merchant_name || input.screenshot_markers?.length || input.distinct_references)) {
         fail('Merchant overrides and screenshot markers require a screenshot rule');
+    }
+    if (input.distinct_references && (!input.source_id || !normalizeFinanceMerchantKey(input.merchant_name))) {
+        fail('Set a source and merchant to use distinct references');
     }
     if (!input.source_id && !input.category_id && !input.direction && !input.merchant_name) {
         fail('Choose at least one result for this rule');
@@ -378,6 +382,7 @@ export async function updateFinanceRuleForUser(userId: string, input: FinanceRul
         merchant_name: input.updates.merchant_name !== undefined
             ? input.updates.merchant_name as string | null : existingRule.merchant_name,
         screenshot_markers: (input.updates.screenshot_markers ?? existingRule.screenshot_markers) as string[] | undefined,
+        distinct_references: (input.updates.distinct_references ?? existingRule.distinct_references) as boolean | undefined,
         source_id: input.updates.source_id !== undefined ? input.updates.source_id as string | null : existingRule.source_id,
         category_id: input.updates.category_id !== undefined ? input.updates.category_id as string | null : existingRule.category_id,
         direction: input.updates.direction !== undefined
@@ -839,6 +844,10 @@ export async function resolveFinanceReviewCandidateForUser(
             transactionDate: parsed.payload.transaction_date,
             sourceId: parsed.payload.source_id,
             referenceNumber: getFinanceCandidateReference(parsed.payload),
+            distinctReferences: usesDistinctFinanceReferences(
+                (rulesResult.data as FinanceOcrRule[] | null)?.find(rule => rule.id === parsed.matchedRuleId),
+                parsed.payload,
+            ),
         });
         parsed.payload.duplicate_transaction_id = assessment.matchedTransactionId;
         const { data, error } = await updateFinanceReviewCandidate(userId, candidateId, {
@@ -875,6 +884,17 @@ export async function resolveFinanceReviewCandidateForUser(
     await validateFinanceReviewReferences(userId, input.source_id, input.category_id);
 
     const original = candidate.payload as FinanceCandidatePayload;
+    const reference = normalizeFinanceReferenceKey(input.reference_number);
+    let distinctReferences = false;
+    if (candidate.intake?.source === 'screenshot' && candidate.matched_rule_id && reference
+        && reference === normalizeFinanceReferenceKey(getFinanceCandidateReference(original))) {
+        const { data, error } = await findFinanceRule(userId, candidate.matched_rule_id);
+        if (error) throw error;
+        const rule = data as unknown as FinanceOcrRule | null;
+        const text = candidate.intake.ocr_normalized_text || candidate.intake.ocr_text || '';
+        distinctReferences = Boolean(rule && usesDistinctFinanceReferences(rule, input)
+            && financeRuleMatches(rule, text, null));
+    }
     const latestAssessment = await assessFinanceDuplicate({
         userId,
         intakeId: candidate.intake_item_id,
@@ -886,6 +906,7 @@ export async function resolveFinanceReviewCandidateForUser(
         transactionDate: input.transaction_date,
         sourceId: input.source_id,
         referenceNumber: input.reference_number,
+        distinctReferences,
     });
     const { data: assessmentSaved, error: assessmentError } = await updateFinanceReviewDuplicateAssessment(userId, candidateId, {
         payload: { ...original, duplicate_transaction_id: latestAssessment.matchedTransactionId },

@@ -234,8 +234,9 @@ function scoreDuplicate(
     if (input.direction && transaction.direction && input.direction !== transaction.direction
         && input.sourceId && !sourceMatches && !textHashMatches) return null;
     const reference = normalizeReference(input.referenceNumber);
+    const savedReference = normalizeReference(transaction.reference_number);
     const referenceMatches = Boolean(
-        reference && reference === normalizeReference(transaction.reference_number) && sourceMatches,
+        reference && reference === savedReference && sourceMatches,
     );
 
     let outcome: FinanceDuplicateOutcome = 'none';
@@ -245,6 +246,8 @@ function scoreDuplicate(
         outcome = 'strong'; score = 100; signals = ['reference_number', 'source'];
     } else if (textHashMatches) {
         outcome = 'strong'; score = 95; signals = ['ocr_text_hash'];
+    } else if (input.distinctReferences && sourceMatches && merchantMatches && reference && savedReference) {
+        return null;
     } else if (amountMatches && dateMatches && sourceMatches && merchantMatches) {
         outcome = 'strong'; score = 90; signals = ['amount', 'transaction_date', 'source', 'merchant'];
     } else if (amountMatches && dateMatches && merchantMatches) {
@@ -361,7 +364,7 @@ export class SupabaseFinanceRepository implements FinanceRepository, ShareQueueR
                 .limit(1000),
             this.secretClient
                 .from('finance_rules')
-                .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at, screenshot_markers, merchant_name')
+                .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at, screenshot_markers, merchant_name, distinct_references')
                 .eq('user_id', userId)
                 .eq('is_active', true)
                 .in('source', ['manual', 'screenshot']),

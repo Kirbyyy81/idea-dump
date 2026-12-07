@@ -2,6 +2,7 @@ import { processRytReceipt } from './receiptFormat.js';
 import { randomUUID } from 'node:crypto';
 import { hashNormalizedFinanceText, normalizeFinanceOcrText } from '@/lib/finance/ocr/normalizer';
 import { parseFinanceText } from '@/lib/finance/ocr/parser';
+import { usesDistinctFinanceReferences } from '@/lib/finance/core/ruleMatching';
 import type { ServiceConfig } from './config.js';
 import type { BeginIntakeResult, FinanceRepository, OcrSuccessData } from './contracts.js';
 import { RepositoryError } from './repository.js';
@@ -190,6 +191,9 @@ export async function processScreenshot(
             transactionDate: parsed.payload.transaction_date,
             sourceId: parsed.payload.source_id,
             referenceNumber: parsed.payload.reference_number,
+            distinctReferences: usesDistinctFinanceReferences(
+                context.rules.find(rule => rule.id === parsed.matchedRuleId), parsed.payload,
+            ),
         });
         parsed.payload.duplicate_transaction_id = duplicate.matchedTransactionId;
 
