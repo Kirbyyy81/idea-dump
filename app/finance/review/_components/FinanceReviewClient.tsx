@@ -1,6 +1,7 @@
 'use client';
 
 import { FinanceForeignFields } from '@/app/finance/_components/FinanceForeignFields';
+import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
 import { foreignFormDetails, parseForeignDetails, type ForeignForm } from '@/lib/finance/transactions/foreignCurrency';
 import { NotificationExtractionStatus } from './NotificationExtractionStatus';
 import { FinanceDuplicateLink } from './FinanceDuplicateLink';
@@ -458,7 +459,7 @@ export function FinanceReviewClient({
                     </section>
 
                     {selected && form ? (
-                        <form inert={isRetryingQueue} onSubmit={(event) => void resolveItem('confirm', event)}>
+                        <form inert={isRetryingQueue} onSubmit={(event) => void resolveItem('confirm', event)} onKeyDown={submitFinanceFormOnEnter}>
                             <Card className="p-5">
                                 <div className="flex items-center gap-2"><OcrDoodleIcon size={18} className="text-accent-blue" /><h2 className="text-base font-bold">Candidate details</h2></div>
                                 {referenceStatus !== 'ready' && (

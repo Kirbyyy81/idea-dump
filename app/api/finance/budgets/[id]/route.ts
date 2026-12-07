@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeFinance, jsonError, readFinanceJsonObject } from '@/lib/finance/core/auth';
 import { isFinanceServiceError } from '@/lib/finance/core/errors';
-import { isBudgetUuid, parseBudgetDetailQuery, parseBudgetMutation } from '@/lib/finance/budgets/validation';
-import { getFinanceBudgetDetail, mutateFinanceBudget } from '@/lib/finance/budgets/service';
+import { isBudgetUuid, parseBudgetDeletion, parseBudgetDetailQuery, parseBudgetMutation } from '@/lib/finance/budgets/validation';
+import { deleteFinanceBudget, getFinanceBudgetDetail, mutateFinanceBudget } from '@/lib/finance/budgets/service';
 
 export const dynamic = 'force-dynamic';
 interface Context { params: Promise<{ id: string }> }
@@ -36,5 +36,18 @@ export async function PATCH(request: NextRequest, context: Context) {
         const parsed = parseBudgetMutation(body, body.action, id);
         if ('error' in parsed) return NextResponse.json(parsed, { status: 422 });
         return NextResponse.json({ data: await mutateFinanceBudget(session.user.id, parsed.data) });
+    } catch (error) { return budgetError(error); }
+}
+
+export async function DELETE(request: NextRequest, context: Context) {
+    try {
+        const session = await authorizeFinance(request, { requireJson: true });
+        if ('response' in session) return session.response;
+        const { id } = await context.params;
+        const body = await readFinanceJsonObject(request);
+        if (!body) return jsonError('Request body must be a JSON object');
+        const parsed = parseBudgetDeletion(body, id);
+        if ('error' in parsed) return NextResponse.json(parsed, { status: 422 });
+        return NextResponse.json({ data: await deleteFinanceBudget(session.user.id, parsed.data) });
     } catch (error) { return budgetError(error); }
 }

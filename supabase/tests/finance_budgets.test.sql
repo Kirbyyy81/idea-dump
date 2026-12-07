@@ -51,7 +51,14 @@ begin
   scheduled:=public.finance_budget_mutate(u,'create',null,null,gen_random_uuid(),pg_temp.budget_config('Change scheduled','2026-10-01','monthly'),'2026-09-15T04:00Z');
   perform public.finance_budget_mutate(u,'update',scheduled,1,null,pg_temp.budget_config('Change scheduled','2026-09-01','monthly'),'2026-09-15T04:00Z');
   perform pg_temp.check_budget(public.finance_budget_summary(u,scheduled,'2026-09-15T04:00Z')->>'state'='active','scheduled edit may select current period');
-  perform public.finance_budget_mutate(u,'archive',b,1,null,null,'2026-09-20T05:00Z');
+  insert into public.finance_transactions(user_id,source_id,direction,amount,transaction_date) values
+    (u,'b0110000-0000-4000-8000-000000000015','expense',31,'2026-09-21');
+  perform public.finance_budget_mutate(u,'archive',b,1,null,null,'2026-09-21T05:00Z');
+  summary:=public.finance_budget_summary(u,b,'2026-09-21T05:00Z');
+  perform pg_temp.check_budget(summary->'archived_cycle'->>'close_reason'='archived'
+    and summary->'archived_cycle'->>'start_date'='2026-09-21'
+    and summary->'archived_cycle'->'metrics'->>'net_spending'='31.00',
+    'archive preview uses the last cycle when reconciliation freezes an older cycle at the same instant');
   perform public.finance_budget_mutate(u,'archive',scheduled,2,null,null,'2026-09-15T05:00Z');
 end;
 $$;
@@ -119,6 +126,7 @@ begin
   perform pg_temp.check_budget(public.finance_budget_summary(u,future_id,'2026-01-31T00:00Z')->'current_cycle'->'metrics'->>'used_amount'='0.00','scheduled has no spending');
   perform public.finance_budget_mutate(u,'archive',future_id,1,null,null,'2026-01-31T00:00Z');
   perform pg_temp.check_budget(not exists(select 1 from public.finance_budget_cycles where budget_id=future_id),'scheduled archive creates no history');
+  perform pg_temp.check_budget(public.finance_budget_summary(u,future_id,'2026-01-31T00:00Z')->'archived_cycle'='null'::jsonb,'archived schedule with no history has no preview cycle');
 
   perform public.finance_budget_reconcile(u,b,'2026-02-07T00:00Z');
   before_history:=public.finance_budget_detail(u,b,1,20,1,50,'2026-02-07T00:00Z')->'history';

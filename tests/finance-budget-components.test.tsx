@@ -13,7 +13,7 @@ beforeEach(() => vi.clearAllMocks());
 describe('budget controls and feedback', () => {
     it('shows only applied filter groups and combines their matching logic', () => {
         const detail = budgetDetailFixture();
-        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onHistoryPage: vi.fn(), onTransactionsPage: vi.fn() };
+        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onDelete: vi.fn(), onHistoryPage: vi.fn(), onTransactionsPage: vi.fn() };
         const { rerender } = render(<BudgetDetails {...props} />);
         expect(screen.queryByRole('rowheader', { name: 'Filters' })).toBeNull();
         expect(screen.getByText('14 to 20 Sept 2026')).toBeTruthy();
@@ -44,6 +44,19 @@ describe('budget controls and feedback', () => {
         expect(screen.getByText('Start date')).toBeTruthy();
         expect(screen.getByText('Sources', { exact: true })).toBeTruthy();
         expect(screen.getByText('Match selected filters')).toBeTruthy();
+    });
+    it('shows cumulative spending for a one-time archive and zero for an archive without history', () => {
+        const budget = budgetFixture({
+            state: 'archived', status: 'archived', current_cycle: null,
+            archived_cycle: { ...budgetFixture().current_cycle!, start_date: null, end_date: null, state: 'partial', close_reason: 'archived', frozen_at: '2026-09-14T04:00Z' },
+        });
+        const { rerender } = render(<BudgetProgress budget={budget} />);
+        expect(screen.getByText('One-time')).toBeTruthy();
+        expect(screen.getByText('RM 40.00')).toBeTruthy();
+        expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe('40');
+        rerender(<BudgetProgress budget={{ ...budget, archived_cycle: null }} />);
+        expect(screen.getByText('RM 0.00')).toBeTruthy();
+        expect(screen.queryByRole('meter')).toBeNull();
     });
     it('displays uncapped usage and exact money with an accessible status', () => {
         const budget = budgetFixture({ status: 'over_budget' });
@@ -107,7 +120,7 @@ describe('budget controls and feedback', () => {
         detail.history.data = [{ ...budgetFixture().current_cycle!, frozen_at: '2026-09-21T00:00Z', state: 'completed', close_reason: 'completed' }];
         detail.history.total = 21;
         const nextHistory = vi.fn();
-        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onHistoryPage: nextHistory, onTransactionsPage: vi.fn() };
+        const props = { detail, busy: false, onEdit: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onDelete: vi.fn(), onHistoryPage: nextHistory, onTransactionsPage: vi.fn() };
         const { rerender } = render(<BudgetDetails {...props} />);
         expect(screen.queryByRole('dialog', { name: 'Cycle history' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Budget actions' }));

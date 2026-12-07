@@ -173,7 +173,10 @@ test('create, edit, archive, frozen history and restore', async ({ page }, testI
         const request = route.request();
         if (request.method() !== 'GET') {
             const body = request.postDataJSON(); bodies.push(body);
-            if (body.action === 'archive') budget = budgetFixture({ name: 'Everyday spending', state: 'archived', status: 'archived', current_cycle: null, revision: 3 });
+            if (body.action === 'archive') budget = budgetFixture({
+                name: 'Everyday spending', state: 'archived', status: 'archived', current_cycle: null, revision: 3,
+                archived_cycle: { ...budgetFixture().current_cycle!, state: 'partial', close_reason: 'archived', frozen_at: '2026-09-14T04:00Z', end_date: '2026-09-15' },
+            });
             else budget = budgetFixture({ name: body.configuration.name, revision: body.action === 'restore' ? 4 : budget ? 2 : 1,
                 configuration: { ...budgetFixture().configuration, ...body.configuration } });
             await route.fulfill({ json: { data: budget } }); return;
@@ -200,7 +203,8 @@ test('create, edit, archive, frozen history and restore', async ({ page }, testI
     await dialog.getByRole('switch', { name: 'Uncategorised' }).click();
     await dialog.getByLabel('Match selected filters').click();
     await page.getByRole('option', { name: 'Match any (OR)', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Create budget', exact: true }).click();
+    await expect(dialog.getByLabel('Match selected filters')).toBeFocused();
+    await dialog.getByLabel('Budget amount (MYR)').press('Enter');
     await page.getByRole('button', { name: 'View Everyday spending' }).click();
     await expect(page.getByRole('region', { name: 'Everyday spending details' })).toBeVisible();
     const transactionsToggle = page.getByRole('region', { name: 'Everyday spending details' }).locator('summary');
@@ -238,7 +242,12 @@ test('create, edit, archive, frozen history and restore', async ({ page }, testI
     await page.getByRole('button', { name: 'Budget actions' }).click();
     await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Archive budget' }).click();
-    await page.getByRole('button', { name: 'View Everyday spending' }).click();
+    const archivedPreview = page.getByRole('button', { name: 'View Everyday spending' });
+    await expect(archivedPreview.getByText(/^RM 40\.00\s*net spent$/)).toBeVisible();
+    await archivedPreview.click();
+    await expect(details.getByRole('meter', { name: 'Everyday spending budget usage' })).toHaveAttribute('aria-valuenow', '40');
+    await expect(details.getByText(/^RM 40\.00\s*net spent$/)).toBeVisible();
+    await expect(details.getByText('14 Sept 2026')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Budget actions' }).click();
     await page.getByRole('menuitem', { name: 'Cycle history' }).click();
@@ -319,6 +328,8 @@ test('budget action keyboard navigation and history pagination', async ({ page }
     await expect(page.getByRole('menu')).toHaveCount(0);
     await actions.focus();
     await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('menuitem', { name: 'Delete budget' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
     await expect(page.getByRole('menuitem', { name: 'Cycle history' })).toBeFocused();
     await page.keyboard.press('Enter');
     const history = page.getByRole('dialog', { name: 'Cycle history' });
@@ -333,6 +344,46 @@ test('budget action keyboard navigation and history pagination', async ({ page }
     await expect(history).toHaveCount(0);
     await expect(actions).toBeFocused();
 });
+
+for (const hasTransactions of [false, true]) {
+    test(hasTransactions ? 'confirms deletion when an archived budget has transaction history' : 'deletes an empty archived budget directly', async ({ page }) => {
+        const budget = budgetFixture({ state: 'archived', status: 'archived', revision: 2, current_cycle: null });
+        const detail = budgetDetailFixture(budget);
+        await page.addInitScript((initialDetail) => { Object.assign(window, {
+            budgetInitial: { list: { data: [initialDetail.budget], page: 1, page_size: 20, total: 1 }, detail: initialDetail },
+        }); }, detail);
+        const requests: Array<{ revision: number; confirmed: boolean }> = [];
+        await page.route(`**/api/finance/budgets/${budget.id}`, async (route) => {
+            expect(route.request().method()).toBe('DELETE');
+            const input = route.request().postDataJSON();
+            requests.push(input);
+            await route.fulfill({ json: { data: hasTransactions && !input.confirmed ? 'confirmation_required' : 'deleted' } });
+        });
+        await page.goto(`/finance/budgets?state=archived&budget=${budget.id}`);
+        const selectDelete = async () => {
+            await page.getByRole('button', { name: 'Budget actions' }).click();
+            await page.getByRole('menuitem', { name: 'Delete budget' }).click();
+        };
+        const dialog = page.getByRole('alertdialog', { name: 'Delete budget?' });
+        await selectDelete();
+        if (hasTransactions) {
+            await expect(dialog).toContainText('Your transactions stay in Finance.');
+            await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+            await expect(page.getByRole('button', { name: `View ${budget.name}` })).toBeVisible();
+            expect(requests).toEqual([{ revision: 2, confirmed: false }]);
+            await selectDelete();
+            await dialog.getByRole('button', { name: 'Delete budget', exact: true }).click();
+        }
+        await expect(page.getByRole('heading', { name: 'No archived budgets' })).toBeVisible();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByText('Budget deleted', { exact: true })).toBeVisible();
+        await expect(page).toHaveURL(/state=archived&page=1$/);
+        await expect(page.getByRole('button', { name: 'Archived', exact: true })).toBeFocused();
+        expect(requests).toEqual(hasTransactions ? [
+            { revision: 2, confirmed: false }, { revision: 2, confirmed: false }, { revision: 2, confirmed: true },
+        ] : [{ revision: 2, confirmed: false }]);
+    });
+}
 
 test('missing references require an explicit repair and conflicts retain input', async ({ page }) => {
     await references(page);

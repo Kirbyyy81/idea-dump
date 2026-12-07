@@ -249,7 +249,7 @@ test('creates new tags in Settings and selects them from the field-free dropdown
     });
     await page.goto('/finance/settings?section=tags');
     await page.getByRole('textbox', { name: 'Name' }).fill(created.name);
-    await page.getByRole('button', { name: 'Add tag', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Name' }).press('Enter');
     await expect(page.getByText(created.name, { exact: true })).toBeVisible();
     await page.goto('/finance/transactions/edit?id=' + tagTransactions[0].id);
     await page.getByRole('button', { name: 'Choose tags', exact: true }).click();

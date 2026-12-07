@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
 import { Toast } from '@/components/molecules/Toast';
 import { AddDoodleIcon } from '@/components/atoms/DoodleIcons';
 import { financeApiRequest } from '@/lib/finance/core/client';
-import type { FinanceBudgetDetail, FinanceBudgetPage, FinanceBudgetState, FinanceBudgetSummary } from '@/lib/types';
+import type { FinanceBudgetDeletionResult, FinanceBudgetDetail, FinanceBudgetPage, FinanceBudgetState, FinanceBudgetSummary } from '@/lib/types';
 import { BudgetForm } from './BudgetForm';
 import { BudgetDetails, BudgetPagination } from './BudgetDetails';
 import { BudgetProgress } from './BudgetProgress';
@@ -30,10 +30,12 @@ export function FinanceBudgetsClient({ initialBudgets, initialState, initialDeta
     const [notice, setNotice] = useState<{ id: number; message: string } | null>(null);
     const [form, setForm] = useState<'create' | 'edit' | 'restore' | null>(null);
     const [archiving, setArchiving] = useState(false);
+    const [deletion, setDeletion] = useState<FinanceBudgetSummary | null>(null);
     const requestSequence = useRef(0);
     const loadController = useRef<AbortController | null>(null);
     const refreshController = useRef<AbortController | null>(null);
     const detailHeading = useRef<HTMLDivElement>(null);
+    const currentSectionButton = useRef<HTMLButtonElement>(null);
     const busy = detailBusy || mutating;
     const filtered = budgets.filter((budget) => budget.state === state);
     const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / 20)));
@@ -120,11 +122,34 @@ export function FinanceBudgetsClient({ initialBudgets, initialState, initialDeta
         } catch (failure) { setArchiving(false); setError(failure instanceof Error ? failure.message : 'Could not archive this budget'); }
         finally { setMutating(false); }
     };
+    const deleteBudget = async (budget: FinanceBudgetSummary, confirmed = false) => {
+        setMutating(true); setError('');
+        try {
+            const { data } = await financeApiRequest<{ data: FinanceBudgetDeletionResult }>(`/api/finance/budgets/${budget.id}`, {
+                method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ revision: budget.revision, confirmed }),
+            });
+            if (data === 'confirmation_required') {
+                setDeletion(budget);
+                return;
+            }
+            setDeletion(null);
+            setBudgets(current => current.filter(item => item.id !== budget.id));
+            navigateList(state, Math.min(currentPage, Math.max(1, Math.ceil((filtered.length - 1) / 20))));
+            notify('Budget deleted');
+            requestAnimationFrame(() => currentSectionButton.current?.focus());
+        } catch (failure) {
+            setDeletion(null);
+            setError(failure instanceof Error ? failure.message : 'Could not delete this budget');
+            requestAnimationFrame(() => detailHeading.current?.focus());
+        } finally { setMutating(false); }
+    };
     return <AppShell pageTitle="Budgets" contentClassName="p-5 md:p-8" headerClassName="flex-row flex-wrap items-center justify-between gap-2"
         headerAction={<Button onClick={() => setForm('create')}><AddDoodleIcon size={16} className="mr-2" />Create budget</Button>}>
         <div className="mx-auto max-w-7xl">
             <nav aria-label="Budget sections" className="mb-5 flex flex-wrap gap-2 border-b border-border-default pb-3">
                 {(['active', 'scheduled', 'archived'] as const).map((section) => <Button key={section} variant={state === section ? 'primary' : 'ghost'}
+                    ref={state === section ? currentSectionButton : undefined}
                     aria-current={state === section ? 'page' : undefined} onClick={() => navigateList(section)} disabled={mutating}>{section[0].toUpperCase() + section.slice(1)}</Button>)}
                 <Button variant="ghost" className="ml-auto" onClick={() => void refreshBudgets()} disabled={refreshing || mutating}>Refresh budgets</Button>
             </nav>
@@ -146,7 +171,7 @@ export function FinanceBudgetsClient({ initialBudgets, initialState, initialDeta
                 <div ref={detailHeading} tabIndex={-1} className="min-w-0 outline-none">
                     {detailBusy && !detail && <BudgetDetailsSkeleton budget={budgets.find((budget) => budget.id === selectedId)} />}
                     {detail && <BudgetDetails key={detail.budget.id} detail={detail} busy={busy} loadError={error} onEdit={() => setForm('edit')}
-                    onArchive={() => setArchiving(true)} onRestore={() => setForm('restore')}
+                    onArchive={() => setArchiving(true)} onRestore={() => setForm('restore')} onDelete={() => void deleteBudget(detail.budget)}
                     onHistoryPage={(page) => void loadDetail(detail.budget.id, page, detail.transactions.page)}
                     onTransactionsPage={(page) => void loadDetail(detail.budget.id, detail.history.page, page)} />}</div>
             </div>
@@ -156,5 +181,13 @@ export function FinanceBudgetsClient({ initialBudgets, initialState, initialDeta
             onReload={() => { setForm(null); if (selectedId) void loadDetail(selectedId); }} />}
         <ConfirmDialog isOpen={archiving} title="Archive budget?" description="The current cycle will be frozen through today. You can restore this budget with a new start date."
             confirmLabel="Archive budget" tone="warning" isConfirming={busy} onCancel={() => setArchiving(false)} onConfirm={() => void archive()} />
+        <ConfirmDialog isOpen={deletion !== null} title="Delete budget?"
+            description={`${deletion?.name ?? 'This budget'} has transactions. Deleting the budget permanently removes its cycle history. Your transactions stay in Finance.`}
+            confirmLabel="Delete budget" isConfirming={mutating}
+            onCancel={() => {
+                setDeletion(null);
+                requestAnimationFrame(() => detailHeading.current?.focus());
+            }}
+            onConfirm={() => { if (deletion) void deleteBudget(deletion, true); }} />
     </AppShell>;
 }

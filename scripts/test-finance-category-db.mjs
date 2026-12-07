@@ -23,11 +23,14 @@ const automatic = c => scalar('select public.finance_auto_confirm_screenshot($1,
 const memories = () => scalar('select public.finance_category_memory_settings($1) as data', [owner]);
 const memoryAction = (memory, action, category = null, active = null, user = owner) => scalar('select public.finance_category_memory_settings($1,$2,$3,$4,$5) as data', [user, action, memory.id, category, active]);
 const hash = value => createHash('sha256').update(value).digest('hex');
-async function finalization(p, receipt = false) {
+async function finalization(p, receipt = false, { text = 'Synthetic OCR', matchedRuleId = null, duplicateTransactionId = null } = {}) {
     const attempt = randomUUID(); const imageHash = hash(randomUUID());
     const began = await scalar('select public.finance_begin_screenshot_intake_v2($1,$2,$3,$4,180,1) as data', [owner, imageHash, 'screenshot.png', attempt]);
     const intake = began.intake.id;
-    const args = [owner, intake, attempt, 'Synthetic OCR', 'Synthetic OCR', 90, imageHash, 1, p.source_id, '[]', JSON.stringify(p), 0.1, null, 'none', 0, '[]', 'None', null];
+    const advisory = duplicateTransactionId !== null;
+    const signals = advisory ? ['amount', 'transaction_date', 'source', 'merchant'] : [];
+    const args = [owner, intake, attempt, text, text, 90, imageHash, 1, p.source_id, '[]', JSON.stringify(p), 0.1,
+        matchedRuleId, advisory ? 'strong' : 'none', advisory ? 90 : 0, JSON.stringify(signals), advisory ? 'Same fare' : 'None', duplicateTransactionId];
     if (receipt) args.push(JSON.stringify({ format: 'unknown', detector_version: 1, failed_regions: [], conflicts: [] }));
     const placeholders = args.map((_, i) => `$${i + 1}`).join(',');
     return scalar(`select public.finance_finalize_screenshot_intake_v${receipt ? 3 : 2}(${placeholders}) as data`, args);
@@ -55,6 +58,47 @@ try {
     assert.equal(railSaved.transaction.merchant, 'Rapid KL');
     assert.equal(await scalar("select finance_private.category_assignment_current($1,$2,'notification') as data", [owner, railDraft.payload]), false,
         'screenshot rules cannot authorize notification confirmation');
+
+    const railText = 'Transaction Type\nUsage\nEntry SP 40_KVMRT';
+    const firstRailHash = hash('Synthetic first rail screenshot');
+    const railFare = async (reference, { text = railText, textHash = hash(randomUUID()), advisory = false, intakeSource = 'screenshot' } = {}) => {
+        const fare = await candidate({ ...railPayload(), amount: 3.30, reference_number: reference }, intakeSource);
+        await query('update public.finance_intake_items set ocr_normalized_text=$1,ocr_text_hash=$2 where id=$3',
+            [text, textHash, fare.intake_item_id]);
+        await query('update public.finance_candidate_transactions set matched_rule_id=$1 where id=$2', [railRule, fare.id]);
+        if (advisory) {
+            await query("update public.finance_candidate_transactions set duplicate_outcome='strong',duplicate_signals=array['amount','transaction_date','source','merchant'] where id=$1", [fare.id]);
+        }
+        return fare;
+    };
+    const firstFare = await automatic(await railFare('RAIL-001', { textHash: firstRailHash }));
+    assert.equal(firstFare.confirmed, true);
+    assert.equal((await automatic(await railFare('RAIL-002'))).duplicate?.score, 90, 'different references still use existing rules before opt-in');
+    await db.exec('savepoint invalid_reference_rule');
+    await assert.rejects(query("update public.finance_rules set distinct_references=true,merchant_name=null where id=$1", [railRule]),
+        /finance_rules_distinct_references_check/);
+    await db.exec('rollback to savepoint invalid_reference_rule');
+    await query('update public.finance_rules set distinct_references=true where id=$1', [railRule]);
+    assert.equal((await automatic(await railFare('RAIL-002', { advisory: true }))).confirmed, true,
+        'older screenshot processors can submit an amount/date warning and the locked recheck accepts a separate ride');
+    const uploadedRail = await finalization({ ...railPayload(), amount: 3.30, reference_number: 'RAIL-005' }, true,
+        { text: railText, matchedRuleId: railRule, duplicateTransactionId: firstFare.transaction.id });
+    assert.equal(uploadedRail.state, 'completed', 'format-aware upload finalization can clear an older worker warning');
+    assert.equal(uploadedRail.transaction.reference_number, 'RAIL-005');
+    assert.equal((await automatic(await railFare('RAIL-001'))).duplicate?.score, 100, 'same reference is still a strong duplicate');
+    assert.equal((await automatic(await railFare('RAIL-003', { textHash: firstRailHash }))).duplicate?.score, 95,
+        'matching screenshot OCR evidence still takes precedence');
+    assert.equal((await automatic(await railFare(null))).duplicate?.score, 90, 'missing reference uses the existing duplicate check');
+    assert.equal((await automatic(await railFare('RAIL-003', { text: 'Transaction Type Usage\nEntry Loc Car Park' }))).duplicate?.score, 90,
+        'stored rule ID alone is insufficient when the evidence does not match');
+    const changedReference = await railFare('RAIL-003');
+    assert.equal((await confirm(changedReference, dining, { reference_number: 'RAIL-004' })).duplicate?.score, 90,
+        'a manually changed reference cannot activate the screenshot policy');
+    assert.equal((await confirm(await railFare('RAIL-003', { intakeSource: 'notification' }), dining)).duplicate?.score, 90,
+        'notifications do not use screenshot rule settings');
+    await query('update public.finance_rules set distinct_references=false where id=$1', [railRule]);
+    assert.equal((await automatic(await railFare('RAIL-003'))).duplicate?.score, 90, 'turning the setting off restores ordinary duplicate checks');
+
     const changedMerchant = await candidate(railPayload());
     await query("update public.finance_rules set merchant_name='Rail operator' where id=$1", [railRule]);
     assert.equal((await automatic(changedMerchant)).confirmed, false, 'changed screenshot merchant requires a fresh parse');

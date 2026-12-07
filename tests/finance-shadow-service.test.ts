@@ -65,6 +65,22 @@ describe('owned screenshot rule settings', () => {
         })).rejects.toThrow('Choose at least one result for this rule');
         expect(mocks.createFinanceRule).not.toHaveBeenCalled();
     });
+
+    it.each([{ source_id: null }, { merchant_name: null }])('requires a source and merchant for distinct references (%j)', missing => {
+        return expect(createFinanceRuleForUser('verified-user', { ...input, ...missing, distinct_references: true }))
+            .rejects.toThrow('Set a source and merchant to use distinct references');
+    });
+
+    it('requires explicit opt-out before clearing the scoped source', async () => {
+        mocks.findFinanceRule.mockResolvedValueOnce({ data: { ...saved, distinct_references: true } });
+        await expect(updateFinanceRuleForUser('verified-user', { id: 'rail', updates: { source_id: null } }))
+            .rejects.toThrow('Set a source and merchant to use distinct references');
+        mocks.findFinanceRule.mockResolvedValueOnce({ data: { ...saved, distinct_references: true } });
+        await updateFinanceRuleForUser('verified-user', { id: 'rail', updates: { source_id: null, distinct_references: false } });
+        expect(mocks.updateFinanceRule).toHaveBeenCalledExactlyOnceWith('verified-user', 'rail', {
+            source_id: null, distinct_references: false,
+        });
+    });
 });
 
 describe('shadow rule failure isolation', () => {

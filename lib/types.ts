@@ -770,6 +770,7 @@ export interface FinanceBudgetSummary {
     today: string;
     configuration: FinanceBudgetSettings;
     current_cycle: FinanceBudgetCycle | null;
+    archived_cycle?: FinanceBudgetCycle | null;
 }
 export interface FinanceBudgetPage<T> {
     data: T[];
@@ -810,6 +811,14 @@ export interface FinanceBudgetMutation {
     request_id: string | null;
     configuration: FinanceBudgetConfiguration | null;
 }
+
+export interface FinanceBudgetDeletion {
+    id: string;
+    revision: number;
+    confirmed: boolean;
+}
+
+export type FinanceBudgetDeletionResult = 'deleted' | 'confirmation_required';
 export type FinanceBudgetFieldErrors = Partial<Record<keyof FinanceBudgetConfiguration | 'request_id' | 'revision', string>>;
 
 export type FinanceIntakeStatus =
@@ -995,6 +1004,7 @@ export interface FinanceRule {
     pattern: string;
     screenshot_markers?: string[];
     merchant_name?: string | null;
+    distinct_references?: boolean;
     category_id: string | null;
     source_id: string | null;
     direction: FinanceTransactionDirection | null;
@@ -1015,6 +1025,7 @@ export interface FinanceRuleView extends Pick<
     | 'pattern'
     | 'screenshot_markers'
     | 'merchant_name'
+    | 'distinct_references'
     | 'category_id'
     | 'source_id'
     | 'direction'
@@ -1349,6 +1360,7 @@ export type FinanceOcrRule = Pick<
     | 'pattern'
     | 'screenshot_markers'
     | 'merchant_name'
+    | 'distinct_references'
     | 'category_id'
     | 'source_id'
     | 'direction'

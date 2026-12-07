@@ -51,4 +51,17 @@ describe('Direction-aware duplicate checks', () => {
         repo.listFinanceDuplicateCandidates.mockResolvedValue({ transactions: [saved], textHashTransactionIds: new Set([saved.id]) });
         expect((await assessFinanceDuplicate(input)).signals).toContain('ocr_text_hash');
     });
+    it('uses different references only for the same merchant and source when enabled', async () => {
+        const ride = { ...saved, direction: 'income', source_id: 'tng', reference_number: '63584' };
+        const incoming = { ...input, distinctReferences: true, referenceNumber: '63586' };
+        repo.listFinanceDuplicateCandidates.mockResolvedValue({ transactions: [ride], textHashTransactionIds: new Set() });
+        expect((await assessFinanceDuplicate(incoming)).outcome).toBe('none');
+        expect((await assessFinanceDuplicate({ ...incoming, distinctReferences: false })).outcome).toBe('strong');
+        expect((await assessFinanceDuplicate({ ...incoming, referenceNumber: null })).outcome).toBe('strong');
+        expect((await assessFinanceDuplicate({ ...incoming, referenceNumber: ' 63584 ' })).signals).toContain('reference_number');
+        expect((await assessFinanceDuplicate({ ...incoming, sourceId: 'other' })).outcome).toBe('possible');
+        expect((await assessFinanceDuplicate({ ...incoming, merchant: 'Another merchant' })).outcome).toBe('possible');
+        repo.listFinanceDuplicateCandidates.mockResolvedValue({ transactions: [ride], textHashTransactionIds: new Set([ride.id]) });
+        expect((await assessFinanceDuplicate(incoming)).signals).toContain('ocr_text_hash');
+    });
 });

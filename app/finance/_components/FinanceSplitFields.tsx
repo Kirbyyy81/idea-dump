@@ -106,7 +106,7 @@ export function FinanceSplitFields({ payment, amount = payment.amount, parts, se
             <p role="status" className={remaining < 0 ? 'font-semibold text-error' : 'font-semibold'}>
                 {remaining < 0 ? 'Over by' : 'Remaining to allocate'}: {formatted(financeMinorUnitsToNumber(remaining < 0 ? -remaining : remaining))}
             </p>
-            {parts.length < MAX_SPLIT_PARTS && total >= BigInt(MAX_SPLIT_PARTS) &&
+            {parts.length < MAX_SPLIT_PARTS && BigInt(parts.length) < total &&
                 <Button type="button" variant="secondary" disabled={disabled} onClick={() => {
                     const added = newPart(`new-${nextKey.current++}`, payment);
                     setParts(current => [...current, added]);

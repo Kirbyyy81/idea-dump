@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { FinanceForeignFields } from '@/app/finance/_components/FinanceForeignFields';
+import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
 import { hasFinanceTravelTag } from '@/lib/finance/tagValues';
 import { foreignFormDetails, parseForeignDetails } from '@/lib/finance/transactions/foreignCurrency';
 import { FinanceTagPicker } from '@/app/finance/_components/FinanceTagPicker';
@@ -149,6 +150,7 @@ export function FinanceTransactionEntry({ initialMode }: { initialMode: FinanceE
 
     const submitManual = async (event: FormEvent) => {
         event.preventDefault();
+        if (isSaving) return;
         const { foreign_amount, foreign_currency, ...transaction } = form;
         const foreign = showForeignFields ? parseForeignDetails({ foreign_amount, foreign_currency }) : undefined;
         const nextErrors = { ...getFinanceTransactionFieldErrors(form), ...foreign?.errors };
@@ -311,7 +313,7 @@ export function FinanceTransactionEntry({ initialMode }: { initialMode: FinanceE
                 error={referenceError}
                 retry={refreshReferenceData}
             />
-        ) : <form onSubmit={submitManual} className="mt-6 space-y-4" noValidate>
+        ) : <form onSubmit={submitManual} onKeyDown={submitFinanceFormOnEnter} className="mt-6 space-y-4" noValidate>
             <FinanceFormErrorSummary errors={fieldErrors} />
             <Select id="manual-direction" label="Type" required errorMessage={fieldErrors.direction} data-finance-field="direction" aria-label="Transaction type" value={form.direction} onChange={(direction) => {
                 setManualField('direction', direction as FinanceTransactionDirection);

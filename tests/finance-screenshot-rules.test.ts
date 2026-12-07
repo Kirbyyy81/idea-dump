@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseFinanceRuleCreate, parseFinanceRuleUpdate } from '@/lib/finance/core/schemas';
+import { usesDistinctFinanceReferences } from '@/lib/finance/core/ruleMatching';
 import { applyNotificationRules } from '@/lib/finance/notifications/rules';
 import { parseFinanceText } from '@/lib/finance/ocr/parser';
 import type { FinanceOcrRule, FinanceOcrSource } from '@/lib/types';
@@ -83,5 +84,38 @@ describe('configurable screenshot rules', () => {
         expect(parseFinanceRuleUpdate({ id, screenshot_markers: [], merchant_name: null })).toMatchObject({
             data: { updates: { screenshot_markers: [], merchant_name: null } },
         });
+        expect(parseFinanceRuleCreate({ ...input, distinct_references: true })).toMatchObject({
+            data: { distinct_references: true },
+        });
+        expect(parseFinanceRuleUpdate({ id, distinct_references: false })).toMatchObject({
+            data: { updates: { distinct_references: false } },
+        });
+        expect(parseFinanceRuleUpdate({ id, distinct_references: 'true' })).toEqual({
+            error: 'Choose whether to use distinct references',
+        });
+    });
+});
+
+describe('distinct references are scoped to the saved screenshot rule', () => {
+    const rule = { ...railRule, distinct_references: true };
+    const ride = { source_id: card.id, merchant: ' rapid  KL ', direction: 'expense' } as const;
+
+    it('matches the normalized merchant and accepts rules with either a matching or unspecified direction', () => {
+        expect(usesDistinctFinanceReferences(rule, ride)).toBe(true);
+        expect(usesDistinctFinanceReferences({ ...rule, direction: null }, ride)).toBe(true);
+    });
+
+    it.each([
+        undefined,
+        { ...rule, distinct_references: false },
+        { ...rule, is_active: false },
+        { ...rule, source: 'manual' as const },
+        { ...rule, source_id: null },
+        { ...rule, source_id: wallet.id },
+        { ...rule, direction: 'income' as const },
+        { ...rule, merchant_name: null },
+        { ...rule, merchant_name: 'Another operator' },
+    ])('uses normal duplicate checks outside the rule scope for %j', scopedRule => {
+        expect(usesDistinctFinanceReferences(scopedRule, ride)).toBe(false);
     });
 });

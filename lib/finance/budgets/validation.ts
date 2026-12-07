@@ -1,4 +1,4 @@
-import type { FinanceBudgetConfiguration, FinanceBudgetDetailQuery, FinanceBudgetFieldErrors, FinanceBudgetListQuery, FinanceBudgetMutation } from '@/lib/types';
+import type { FinanceBudgetConfiguration, FinanceBudgetDeletion, FinanceBudgetDetailQuery, FinanceBudgetFieldErrors, FinanceBudgetListQuery, FinanceBudgetMutation } from '@/lib/types';
 import { getFinanceDateInTimeZone, normalizeFinanceDate, toFinanceAmountMinorUnits } from '@/lib/finance/core/values';
 import { budgetDecimal, startOfBudgetPeriod } from './calculations';
 import { parseBudgetFilterGroup } from './filterGroups';
@@ -6,6 +6,8 @@ import { parseBudgetFilterGroup } from './filterGroups';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isBudgetUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 type Validation<T> = { data: T } | { error: string; field_errors?: FinanceBudgetFieldErrors };
+const isBudgetRevision = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 2_147_483_647;
 
 export function validateBudgetConfiguration(value: unknown, options: { allowPastStart?: boolean; allowCurrentPeriod?: boolean; now?: Date } = {}): Validation<FinanceBudgetConfiguration> {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Budget configuration must be an object' };
@@ -76,7 +78,7 @@ export function parseBudgetMutation(body: Record<string, unknown>, action: Finan
     const id = pathId ?? body.id;
     if (action !== 'create' && !isBudgetUuid(id)) return { error: 'Budget ID must be a valid UUID' };
     if (action === 'create' && !isBudgetUuid(body.request_id)) return { error: 'A request UUID is required', field_errors: { request_id: 'Reload the form and retry' } };
-    if (action !== 'create' && (typeof body.revision !== 'number' || !Number.isInteger(body.revision) || body.revision < 1 || body.revision > 2_147_483_647)) {
+    if (action !== 'create' && !isBudgetRevision(body.revision)) {
         return { error: 'A current revision is required', field_errors: { revision: 'Reload this budget and retry' } };
     }
     // Creation checks its idempotency key before the database validates local today.
@@ -85,6 +87,14 @@ export function parseBudgetMutation(body: Record<string, unknown>, action: Finan
     if ('error' in config) return config;
     return { data: { action, id: action === 'create' ? null : id as string, revision: action === 'create' ? null : body.revision as number,
         request_id: action === 'create' ? body.request_id as string : null, configuration: config.data } };
+}
+
+export function parseBudgetDeletion(body: Record<string, unknown>, id: string): Validation<FinanceBudgetDeletion> {
+    if (!isBudgetUuid(id)) return { error: 'Budget ID must be a valid UUID' };
+    if (Object.keys(body).some(key => key !== 'revision' && key !== 'confirmed')) return { error: 'Unexpected budget fields' };
+    if (!isBudgetRevision(body.revision)) return { error: 'A current revision is required' };
+    if (body.confirmed !== undefined && typeof body.confirmed !== 'boolean') return { error: 'Invalid deletion confirmation' };
+    return { data: { id, revision: body.revision, confirmed: body.confirmed === true } };
 }
 
 function pageNumber(params: URLSearchParams, key: string, fallback: number, max: number): number | null {

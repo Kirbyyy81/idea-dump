@@ -5,7 +5,7 @@ export function financeRuleMatches(rule: FinanceOcrRule, text: string, merchant:
     const pattern = rule.pattern.trim().toLowerCase();
     if (!pattern) return false;
     if (rule.match_type === 'screenshot_text') {
-        const compactText = text.replace(/\s+/g, ' ');
+        const compactText = text.toLowerCase().replace(/\s+/g, ' ');
         const markers = rule.screenshot_markers ?? [];
         return compactText.includes(pattern.replace(/\s+/g, ' '))
             && (markers.length === 0 || markers.some(marker => {
@@ -23,6 +23,20 @@ export function financeRuleMatches(rule: FinanceOcrRule, text: string, merchant:
         return Boolean(merchant?.toLowerCase().includes(pattern));
     }
     return text.includes(pattern);
+}
+
+type FinanceReferenceRule = Pick<FinanceOcrRule, 'source' | 'is_active' | 'distinct_references' | 'source_id' | 'merchant_name' | 'direction'>;
+
+export function usesDistinctFinanceReferences(rule: FinanceReferenceRule | undefined, entry: {
+    source_id: string | null;
+    merchant: string | null;
+    direction: FinanceOcrRule['direction'];
+}) {
+    if (!rule?.distinct_references || !rule.is_active || rule.source !== 'screenshot'
+        || !rule.source_id || rule.source_id !== entry.source_id
+        || (rule.direction && rule.direction !== entry.direction)) return false;
+    const merchantKey = normalizeFinanceMerchantKey(rule.merchant_name);
+    return merchantKey !== '' && merchantKey === normalizeFinanceMerchantKey(entry.merchant);
 }
 
 const matchTypeRank: Record<FinanceOcrRule['match_type'], number> = {

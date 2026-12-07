@@ -27,6 +27,8 @@ try {
         await db.exec(lifecycleSql);
         await db.exec(await financeSqlFile('supabase/tests/finance_budget_filter_groups.test.sql'));
         await db.exec(await financeSqlFile('supabase/tests/finance_budget_tag_exclusions.test.sql'));
+        await db.exec(await financeSqlFile('supabase/tests/finance_budget_deletion.test.sql'));
+        process.stdout.write(`Passed budget deletion, confirmation and ledger retention (${timeZone}).\n`);
         process.stdout.write(`Passed exclusion-only budgets, split matching, ownership, live recalculation and frozen history (${timeZone}).\n`);
         process.stdout.write(`Passed tag-only budgets, one-time lifecycle, ownership, matching, dashboard visibility and frozen history (${timeZone}).\n`);
         process.stdout.write(`Passed grouped budget matching, validation, replay and snapshots (${timeZone}).\n`);

@@ -73,6 +73,8 @@ One-time budgets count every matching confirmed transaction, including existing 
 
 Tag membership and transaction writes reconcile overdue tagged cycles before changing matching evidence. This preserves completed totals even if tags are subsequently added or removed. Tag-only transaction edits still do not teach categories or repeat screenshot/notification confirmation. Dashboard spending filters never alter a budget's own saved tags or totals.
 
+Archived budget cards and details show the saved net spending and usage via `archived_cycle` in the budget summary. This is the cumulative snapshot for a one-time budget or the latest closed cycle for a recurring budget. Archived budgets with no closed cycle show zero net spending.
+
 ### Budget interfaces
 
 | Interface | Request and response |
@@ -82,6 +84,9 @@ Tag membership and transaction writes reconcile overdue tagged cycles before cha
 | `PUT /api/finance/budgets` | `{ id, revision, configuration }`; returns `{ data: budget }` |
 | `GET /api/finance/budgets/[id]` | Independent `history_page`, `history_page_size`, `transactions_page`, `transactions_page_size`; returns `{ data: { budget, history, transactions } }` |
 | `PATCH /api/finance/budgets/[id]` | Archive: `{ action: 'archive', revision }`. Restore: `{ action: 'restore', revision, configuration }` |
+| `DELETE /api/finance/budgets/[id]` | `{ revision, confirmed? }` returns `{ data: 'deleted' }` or `{ data: 'confirmation_required' }`. |
+
+Delete is available from the budget action menu. The first request checks for matching ledger entries and frozen cycles with recorded activity under the Finance ledger lock. If the server requests confirmation, the client repeats the request with the same revision and `confirmed: true` only after the user confirms. Deleting the budget removes its settings and cycle history. Finance transactions remain in the ledger.
 
 Configuration includes `name`, decimal-string `amount`, `cycle_type`, `start_date`, nullable `custom_days` and `anchor_day`, captured `time_zone`, `filter_logic`, optional nullable `filter_group`, `source_ids`, `category_ids`, optional `tag_ids` and `excluded_tag_ids` (up to 50 each), and `include_uncategorised`. Omitted tag IDs preserve saved selections on edits; an empty array clears them. For `cycle_type=one_time`, `start_date`, `custom_days`, and `anchor_day` are null. One-time cycle start/end dates are also null. Time zone is preserved on edits/restores. Server services derive ownership from `authorizeFinance`; browser-provided user IDs, calculated fields and cycle states are not accepted. Field validation uses safe 422 errors, stale writes/name conflicts use 409, and other users' IDs return 404. Defaults are 20 budgets/history items and 50 transactions, with a maximum page size of 100.
 
@@ -648,6 +653,8 @@ Manual merchant-alias rules use merchant substring matching. Auto-created mercha
 **Screenshot text rules** are created under Finance Settings → Rules → New rule. The screenshot must contain the required phrase and, if supplied, at least one additional marker. Matching ignores case and differences in whitespace. Set source can replace the detected source. Set merchant supplies the merchant name and clears any extracted payee. Saved screenshot rules can be edited or disabled in the same section.
 
 To classify TnG rail receipts, use `Transaction Type Usage` as the required phrase and enter `40_KVMRT`, `KJ LINE`, and `PARAMOUNT LRT` on separate marker lines. Choose TnG Card, Transport, Rapid KL, and Expense for the results. These are account settings. Keep PayDirect Toll as its existing exact-phrase rule. Retry uses the latest settings for queued screenshots and may save complete transactions automatically.
+
+Turn on **Treat different references as separate transactions** when a screenshot rule sets a source and merchant that issue a distinct reference for each payment. For a matched screenshot, different references for that source and merchant skip the amount and date comparison. Equal references and identical screenshot evidence still count as duplicates. A missing reference keeps the standard comparison. Apply the forward reference-check migration before deploying the updated web app and OCR worker.
 
 Apply the forward screenshot-rules migration before deploying the web app and Finance OCR worker. The new rule rows are skipped by older workers and notification processing. Existing rule rows require no data changes.
 
@@ -1261,6 +1268,8 @@ The existing global Finance rejection bridge consumes the recovery marker on the
 
 
 ## Editing split transactions
+
+Split a confirmed payment into two to ten allocations. Each allocation needs at least one sen, so a five-sen payment can have up to five allocations. Apply `20261207031927_finance_split_part_limit.sql` before releasing the application change.
 
 Split allocations use the same compact ledger, dashboard and budget row presentation as regular transactions. Allocation notes and split labels are shown inside editing, keeping row height consistent. Edit or double-click on any allocation opens `/finance/transactions/edit?id=<original-payment-id>`. The normal transaction form shows the original payment, including its reference, plus a separate Split payments section with each allocation's amount, category, notes and tags. Changing the original amount requires balancing the allocation amounts before Save changes is enabled. Manage split retains the existing dedicated removal/restore flow.
 

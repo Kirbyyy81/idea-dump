@@ -62,6 +62,7 @@ it('adds a screenshot rule with trimmed markers and the selected source, categor
     await choose('Set source', 'TnG Card');
     await choose('Set category', 'Transport');
     await choose('Set direction', 'Expense');
+    fireEvent.click(screen.getByRole('switch', { name: 'Treat different references as separate transactions' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Priority' }), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
     await screen.findByRole('button', { name: 'Edit Rail fares' });
@@ -71,6 +72,7 @@ it('adds a screenshot rule with trimmed markers and the selected source, categor
     expect(JSON.parse(post?.[1].body)).toMatchObject({
         name: 'Rail fares', match_type: 'screenshot_text', pattern: 'Transaction Type Usage', merchant_name: 'Rapid KL',
         source_id: 'card', category_id: 'transport', direction: 'expense', screenshot_markers: ['40_KVMRT', 'KJ LINE'], priority: '50',
+        distinct_references: true,
     });
 });
 

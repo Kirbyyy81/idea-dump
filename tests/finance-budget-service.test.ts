@@ -1,11 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getFinanceBudgetDetail, getFinanceBudgets, getFinanceDashboardBudgets, mutateFinanceBudget, throwBudgetDatabaseError } from '@/lib/finance/budgets/service';
+import { deleteFinanceBudget, getFinanceBudgetDetail, getFinanceBudgets, getFinanceDashboardBudgets, mutateFinanceBudget, throwBudgetDatabaseError } from '@/lib/finance/budgets/service';
 import { budgetConfiguration, budgetDetailFixture, budgetFixture } from './fixtures/finance-budgets';
 vi.mock('server-only', () => ({}));
-const mocks = vi.hoisted(() => ({ list: vi.fn(), dashboard: vi.fn(), detail: vi.fn(), mutate: vi.fn() }));
-vi.mock('@/lib/finance/budgets/repository', () => ({ listBudgetRecords: mocks.list, listDashboardBudgetRecords: mocks.dashboard, getBudgetRecord: mocks.detail, mutateBudgetRecord: mocks.mutate }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), dashboard: vi.fn(), detail: vi.fn(), mutate: vi.fn(), remove: vi.fn() }));
+vi.mock('@/lib/finance/budgets/repository', () => ({ listBudgetRecords: mocks.list, listDashboardBudgetRecords: mocks.dashboard, getBudgetRecord: mocks.detail, mutateBudgetRecord: mocks.mutate, deleteBudgetRecord: mocks.remove }));
 beforeEach(() => { vi.clearAllMocks(); mocks.detail.mockResolvedValue({ data: budgetDetailFixture(), error: null }); });
 describe('budget services', () => {
+    it('removes a budget without reloading its deleted detail and maps stale writes', async () => {
+        const deletion = { id: budgetFixture().id, revision: 1, confirmed: false };
+        mocks.remove.mockResolvedValueOnce({ data: 'deleted', error: null });
+        await expect(deleteFinanceBudget('owner', deletion)).resolves.toBe('deleted');
+        expect(mocks.remove).toHaveBeenCalledWith('owner', deletion);
+        expect(mocks.detail).not.toHaveBeenCalled();
+        mocks.remove.mockResolvedValueOnce({ data: null, error: { code: '40001' } });
+        await expect(deleteFinanceBudget('owner', deletion)).rejects.toMatchObject({ status: 409 });
+        mocks.remove.mockResolvedValueOnce({ data: null, error: null });
+        await expect(deleteFinanceBudget('owner', deletion)).rejects.toMatchObject({ status: 500 });
+    });
     it('reads legacy settings during the release 15 migration rollout', async () => {
         const { configuration, ...budget } = budgetFixture();
         const legacy = { ...budget, version: configuration };

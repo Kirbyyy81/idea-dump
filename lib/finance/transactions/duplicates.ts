@@ -27,6 +27,7 @@ export interface FinanceDuplicateInput {
     transactionDate: string | null;
     sourceId: string | null;
     referenceNumber: string | null;
+    distinctReferences?: boolean;
 }
 
 interface DuplicateTransactionRow {
@@ -79,9 +80,10 @@ function scoreTransaction(
         merchantKey && merchantKey === normalizeFinanceMerchantKey(transaction.merchant)
     );
     const referenceKey = normalizeFinanceReferenceKey(input.referenceNumber);
+    const savedReference = normalizeFinanceReferenceKey(transaction.reference_number);
     const referenceMatches = Boolean(
         referenceKey
-        && referenceKey === normalizeFinanceReferenceKey(transaction.reference_number)
+        && referenceKey === savedReference
         && sourceMatches
     );
     const textHashMatches = textHashTransactionIds.has(transaction.id);
@@ -100,6 +102,8 @@ function scoreTransaction(
         outcome = 'strong';
         score = 95;
         signals = ['ocr_text_hash'];
+    } else if (input.distinctReferences && sourceMatches && merchantMatches && referenceKey && savedReference) {
+        return null;
     } else if (amountMatches && dateMatches && sourceMatches && merchantMatches) {
         outcome = 'strong';
         score = 90;

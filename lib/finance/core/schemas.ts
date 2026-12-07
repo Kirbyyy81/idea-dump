@@ -58,6 +58,7 @@ export interface FinanceRuleInput {
     pattern: string;
     screenshot_markers?: string[];
     merchant_name?: string | null;
+    distinct_references?: boolean;
     source_id: string | null;
     category_id: string | null;
     direction: FinanceTransactionDirection | null;
@@ -270,6 +271,10 @@ function parseFinanceRuleValues(
             return { error: `Merchant must be ${MAX_FINANCE_MERCHANT_LENGTH} characters or fewer` };
         }
         values.merchant_name = merchant;
+    }
+    if (body.distinct_references !== undefined) {
+        if (typeof body.distinct_references !== 'boolean') return { error: 'Choose whether to use distinct references' };
+        values.distinct_references = body.distinct_references;
     }
     if (!options.partial || body.source_id !== undefined) {
         const sourceId = toNullableFinanceText(body.source_id);

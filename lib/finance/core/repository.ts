@@ -34,18 +34,18 @@ export const FINANCE_REVIEW_DUPLICATE_SELECT = [
 ].join(', ');
 const FINANCE_RULE_SELECT = [
     'id, name, match_type, pattern, category_id, source_id, direction, priority, is_active',
-    'source, auto_created_at, learning_evidence_count, created_at, screenshot_markers, merchant_name',
+    'source, auto_created_at, learning_evidence_count, created_at, screenshot_markers, merchant_name, distinct_references',
     'finance_source:dim_finance_sources(name)',
     'category:dim_finance_categories(name)',
 ].join(', ');
 const FINANCE_RULE_INTERNAL_SELECT =
-    'id, source_id, category_id, direction, is_active, source, match_type, screenshot_markers, merchant_name';
+    'id, source_id, category_id, direction, is_active, source, match_type, pattern, screenshot_markers, merchant_name, distinct_references';
 const FINANCE_REVIEW_QUEUE_SELECT = [
     'id, payload, confidence, duplicate_outcome, duplicate_signals, duplicate_explanation',
     'intake:finance_intake_items(source,ocr_text,ocr_raw_text,ocr_normalized_text,ocr_confidence,normalizer_version,notification:finance_notification_events(title,body,subtext,source_package,posted_at,date_provenance))',
 ].join(', ');
 const FINANCE_REVIEW_INTERNAL_SELECT = [
-    'id, intake_item_id, payload, status',
+    'id, intake_item_id, payload, status, matched_rule_id',
     'intake:finance_intake_items(source,ocr_text,ocr_normalized_text,original_filename,ocr_text_hash,receipt_processing)',
 ].join(', ');
 
@@ -283,7 +283,7 @@ export async function listFinanceShadowRuleSources(userId: string, sourceIds: st
 export async function listActiveFinanceRules(userId: string, intake: 'notification' | 'screenshot' = 'notification') {
     const query = createAdminClient()
         .from('finance_rules')
-        .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at, screenshot_markers, merchant_name')
+        .select('id, name, match_type, pattern, category_id, source_id, direction, priority, is_active, source, auto_created_at, created_at, screenshot_markers, merchant_name, distinct_references')
         .eq('user_id', userId)
         .eq('is_active', true);
     return intake === 'screenshot' ? query.in('source', ['manual', 'screenshot']) : query.eq('source', 'manual');
