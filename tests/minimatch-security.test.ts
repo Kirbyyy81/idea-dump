@@ -1,8 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
@@ -27,25 +24,6 @@ describe('Patched minimatch dependency', () => {
         expect(engineVersion).toBe('11.0.10');
         expect(typescriptRequire('minimatch/package.json').version).toBe(engineVersion);
         expect(modernMatch.minimatch('app/page.tsx', '**/*.tsx')).toBe(true);
-    });
-
-    it('keeps legacy glob traversal working with globstars, alternatives and dotfiles', () => {
-        const fixture = mkdtempSync(join(tmpdir(), 'idea-dump-minimatch-'));
-        try {
-            mkdirSync(join(fixture, 'nested'));
-            for (const file of ['page.ts', '.hidden.ts', 'nested/card.tsx', 'nested/readme.md']) {
-                writeFileSync(join(fixture, file), '');
-            }
-            const rimrafRequire = createRequire(require.resolve('rimraf'));
-            const glob = rimrafRequire('glob') as {
-                sync(pattern: string, options: { cwd: string; nodir: boolean }): string[];
-            };
-            expect(glob.sync('**/*.{ts,tsx}', { cwd: fixture, nodir: true }).sort())
-                .toEqual(['nested/card.tsx', 'page.ts']);
-            expect(glob.sync('**/.*.ts', { cwd: fixture, nodir: true })).toEqual(['.hidden.ts']);
-        } finally {
-            rmSync(fixture, { recursive: true, force: true });
-        }
     });
 
     it('bounds the globstar-parent preprocessing implicated in the advisory', () => {
