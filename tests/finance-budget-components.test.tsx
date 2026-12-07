@@ -45,6 +45,19 @@ describe('budget controls and feedback', () => {
         expect(screen.getByText('Sources', { exact: true })).toBeTruthy();
         expect(screen.getByText('Match selected filters')).toBeTruthy();
     });
+    it('shows cumulative spending for a one-time archive and zero for an archive without history', () => {
+        const budget = budgetFixture({
+            state: 'archived', status: 'archived', current_cycle: null,
+            archived_cycle: { ...budgetFixture().current_cycle!, start_date: null, end_date: null, state: 'partial', close_reason: 'archived', frozen_at: '2026-09-14T04:00Z' },
+        });
+        const { rerender } = render(<BudgetProgress budget={budget} />);
+        expect(screen.getByText('One-time')).toBeTruthy();
+        expect(screen.getByText('RM 40.00')).toBeTruthy();
+        expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe('40');
+        rerender(<BudgetProgress budget={{ ...budget, archived_cycle: null }} />);
+        expect(screen.getByText('RM 0.00')).toBeTruthy();
+        expect(screen.queryByRole('meter')).toBeNull();
+    });
     it('displays uncapped usage and exact money with an accessible status', () => {
         const budget = budgetFixture({ status: 'over_budget' });
         budget.current_cycle!.metrics = { ...budget.current_cycle!.metrics, net_spending: '125.00', used_amount: '125.00', over_amount: '25.00', usage_percentage: '125.000000' };

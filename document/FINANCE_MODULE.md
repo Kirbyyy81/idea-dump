@@ -73,6 +73,8 @@ One-time budgets count every matching confirmed transaction, including existing 
 
 Tag membership and transaction writes reconcile overdue tagged cycles before changing matching evidence. This preserves completed totals even if tags are subsequently added or removed. Tag-only transaction edits still do not teach categories or repeat screenshot/notification confirmation. Dashboard spending filters never alter a budget's own saved tags or totals.
 
+Archived budget cards and details show the saved net spending and usage via `archived_cycle` in the budget summary. This is the cumulative snapshot for a one-time budget or the latest closed cycle for a recurring budget. Archived budgets with no closed cycle show zero net spending.
+
 ### Budget interfaces
 
 | Interface | Request and response |

@@ -770,6 +770,7 @@ export interface FinanceBudgetSummary {
     today: string;
     configuration: FinanceBudgetSettings;
     current_cycle: FinanceBudgetCycle | null;
+    archived_cycle?: FinanceBudgetCycle | null;
 }
 export interface FinanceBudgetPage<T> {
     data: T[];

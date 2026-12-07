@@ -173,7 +173,10 @@ test('create, edit, archive, frozen history and restore', async ({ page }, testI
         const request = route.request();
         if (request.method() !== 'GET') {
             const body = request.postDataJSON(); bodies.push(body);
-            if (body.action === 'archive') budget = budgetFixture({ name: 'Everyday spending', state: 'archived', status: 'archived', current_cycle: null, revision: 3 });
+            if (body.action === 'archive') budget = budgetFixture({
+                name: 'Everyday spending', state: 'archived', status: 'archived', current_cycle: null, revision: 3,
+                archived_cycle: { ...budgetFixture().current_cycle!, state: 'partial', close_reason: 'archived', frozen_at: '2026-09-14T04:00Z', end_date: '2026-09-15' },
+            });
             else budget = budgetFixture({ name: body.configuration.name, revision: body.action === 'restore' ? 4 : budget ? 2 : 1,
                 configuration: { ...budgetFixture().configuration, ...body.configuration } });
             await route.fulfill({ json: { data: budget } }); return;
@@ -238,7 +241,12 @@ test('create, edit, archive, frozen history and restore', async ({ page }, testI
     await page.getByRole('button', { name: 'Budget actions' }).click();
     await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Archive budget' }).click();
-    await page.getByRole('button', { name: 'View Everyday spending' }).click();
+    const archivedPreview = page.getByRole('button', { name: 'View Everyday spending' });
+    await expect(archivedPreview.getByText(/^RM 40\.00\s*net spent$/)).toBeVisible();
+    await archivedPreview.click();
+    await expect(details.getByRole('meter', { name: 'Everyday spending budget usage' })).toHaveAttribute('aria-valuenow', '40');
+    await expect(details.getByText(/^RM 40\.00\s*net spent$/)).toBeVisible();
+    await expect(details.getByText('14 Sept 2026')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Budget actions' }).click();
     await page.getByRole('menuitem', { name: 'Cycle history' }).click();

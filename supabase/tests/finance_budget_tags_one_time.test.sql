@@ -84,9 +84,14 @@ begin
  perform public.finance_budget_mutate(u,'archive',b,6);
  select to_jsonb(c) into frozen from public.finance_budget_cycles c where id=cycle;
  perform pg_temp.check_tag_budget((frozen->>'net_spending')::numeric=64,'archive freezes the cumulative amount');
+ summary:=public.finance_budget_list(u,'archived')->'data'->0;
+ perform pg_temp.check_tag_budget(summary->'current_cycle'='null'::jsonb
+   and summary->'archived_cycle'->'metrics'->>'net_spending'='64.00','archived list shows cumulative spending with no open cycle');
  perform pg_temp.check_tag_budget(jsonb_array_length(public.finance_budget_dashboard(u,report_month))=4,'archive removes the one-time dashboard card');
  perform public.finance_bulk_transaction_tags(u,array['b0220000-0000-4000-8000-000000000031']::uuid[],array['b0220000-0000-4000-8000-000000000041']::uuid[],'remove');
  perform pg_temp.check_tag_budget(frozen=(select to_jsonb(c) from public.finance_budget_cycles c where id=cycle),'tag changes never rewrite frozen history');
+ perform pg_temp.check_tag_budget(public.finance_budget_detail(u,b)->'budget'->'archived_cycle'=summary->'archived_cycle',
+   'detail and list use the same archived spending after a ledger change');
  begin
   update public.finance_budget_cycles set expense=0 where id=cycle and user_id=u;
   raise exception 'frozen total changed';
@@ -101,6 +106,7 @@ begin
  perform public.finance_budget_mutate(u,'restore',b,7,null,config);
  summary:=public.finance_budget_summary(u,b);
  perform pg_temp.check_tag_budget((summary->'current_cycle'->'metrics'->>'net_spending')::numeric=15,'restore resumes all matching transactions, not a new date window');
+ perform pg_temp.check_tag_budget(summary->'archived_cycle'='null'::jsonb,'restored previews show only the live cycle');
  perform pg_temp.check_tag_budget((select count(*)=2 from public.finance_budget_cycles where budget_id=b),'restore retains the frozen archive');
  perform public.finance_budget_mutate(u,'update',b,8,null,config||jsonb_build_object('cycle_type','weekly','start_date',(now() at time zone 'Asia/Kuala_Lumpur')::date));
  perform pg_temp.check_tag_budget(public.finance_budget_summary(u,b)->'current_cycle'->>'start_date' is not null,'convert one-time to recurring');
