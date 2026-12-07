@@ -86,3 +86,30 @@ test('ledger three-dot menu still offers editing and deletion without double-cli
     await actions.getByRole('link', { name: 'Edit', exact: true }).click();
     await expect(page).toHaveURL(`/finance/transactions/edit?id=${tagTransactions[0].id}`);
 });
+
+test('Enter in transaction notes validates and saves, and Shift+Enter adds a line', async ({ page }) => {
+    const transaction = tagTransactions[0];
+    let saved: unknown;
+    await page.route('**/api/finance/transactions', async route => {
+        expect(route.request().method()).toBe('PUT');
+        saved = route.request().postDataJSON();
+        await route.fulfill({ json: { data: transaction } });
+    });
+    await page.goto(`/finance/transactions/edit?id=${transaction.id}`);
+    const notes = page.getByRole('textbox', { name: 'Notes', exact: true });
+    const amount = page.getByRole('spinbutton', { name: 'Amount' });
+    await amount.clear();
+    await notes.fill('First line');
+    await notes.press('Shift+Enter');
+    await page.keyboard.insertText('Second line');
+    await expect(notes).toHaveValue('First line\nSecond line');
+    expect(saved).toBeUndefined();
+
+    await notes.press('Enter');
+    await expect(amount).toBeFocused();
+    expect(saved).toBeUndefined();
+    await amount.fill('15.50');
+    await notes.press('Enter');
+    await expect(page).toHaveURL('/finance/transactions');
+    expect(saved).toMatchObject({ id: transaction.id, amount: 15.5, notes: 'First line\nSecond line' });
+});

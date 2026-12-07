@@ -94,7 +94,7 @@ test('edit explicitly clears both visible values', async ({ page }) => {
     await page.goto('/finance/transactions/edit?id=' + transaction.id);
     await page.getByLabel('Foreign amount', { exact: true }).clear();
     await page.getByLabel('Foreign currency', { exact: true }).clear();
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await page.getByLabel('Foreign currency', { exact: true }).press('Enter');
     await expect.poll(() => body).toMatchObject({ foreign_amount: null, foreign_currency: null });
 });
 
