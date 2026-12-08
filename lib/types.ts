@@ -1573,7 +1573,7 @@ export interface FinanceNotificationPrepared extends FinanceNotificationParseRes
 }
 export type FinanceNotificationField = 'amount' | 'direction' | 'merchant' | 'payee_name' | 'transaction_date' | 'reference_number' | 'foreign_amount' | 'foreign_currency' | 'notes';
 export type FinanceNotificationPart = string | {
-    kind: 'amount' | 'date' | 'time' | 'text' | 'reference' | 'foreign_money' | 'notes';
+    kind: 'amount' | 'date' | 'time' | 'text' | 'reference' | 'foreign_money' | 'notes' | 'quoted_group';
     field?: Exclude<FinanceNotificationField, 'direction' | 'foreign_currency'>;
 };
 export interface FinanceNotificationPatternDefinition {

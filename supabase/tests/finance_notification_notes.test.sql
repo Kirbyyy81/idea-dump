@@ -13,6 +13,21 @@ declare u uuid:='b0260000-0000-4000-8000-000000000001'; s uuid:='b0260000-0000-4
  tx uuid; device uuid:=gen_random_uuid(); accepted jsonb; result jsonb; d jsonb; rev integer;
 begin
  select * into seed from public.finance_notification_patterns where user_id is null and format_key='tng-received-notes';
+ d:='{"version":1,"parts":["group ",{"kind":"quoted_group"}]}';
+ perform pg_temp.check_notes(finance_private.notification_definition_valid(d),'quoted group accepted');
+ perform pg_temp.check_notes(not finance_private.notification_definition_valid(d||'{"match":"contains"}'),'quoted group requires whole match');
+ perform pg_temp.check_notes(not finance_private.notification_definition_valid(d||'{"trailing_sentence":true}'),'quoted group requires complete format');
+ perform pg_temp.check_notes(not finance_private.notification_definition_valid(jsonb_set(d,'{parts,1,field}','"merchant"')),'group cannot fill a saved field');
+ insert into public.finance_notification_patterns(user_id,source_id,source_package,format_key,name,origin,definition)
+ values(u,s,'my.rytbank.app','old-group','Old group','learned','{"version":1,"direction":"income","parts":[{"kind":"text","field":"payee_name"}," has settled their balance of ",{"kind":"amount","field":"amount"}," with you in “Test” Group on ",{"kind":"date","field":"transaction_date"},", ",{"kind":"time"}]}'),
+ (u,s,'my.rytbank.app','ryt-group-settlement','Settlement','override',d);
+ perform pg_temp.check_notes((select count(*)=1 from public.finance_notification_patterns_for_user_v2(u,s) where format_key='old-group'),'previous parser retains literal group');
+ perform pg_temp.check_notes((select count(*)=0 from public.finance_notification_patterns_for_user_v2(u,s) where format_key='ryt-group-settlement'),'previous parser does not receive quoted groups');
+ perform pg_temp.check_notes((select count(*)=1 from public.finance_notification_patterns_for_user_v3(u,s) where format_key='ryt-group-settlement'),'new parser gets saved group rule');
+ perform pg_temp.check_notes((select count(*)=0 from public.finance_notification_patterns_for_user_v3(u,s) where format_key='old-group'),'new parser omits replaced learned group');
+ perform pg_temp.check_notes((select count(*)=0 from public.finance_notification_patterns_for_user_v3(u,'b0260000-0000-4000-8000-000000000012')),'wrong source isolated');
+ update public.finance_notification_patterns set is_active=false where user_id=u and format_key='ryt-group-settlement';
+ perform pg_temp.check_notes((select count(*)=0 from public.finance_notification_patterns_for_user_v3(u,s) where format_key in ('old-group','ryt-group-settlement') and is_active),'disabled group does not fall back to literal');
  d:=seed.definition;
  perform pg_temp.check_notes(finance_private.notification_definition_valid(d),'notes definition accepted');
  perform pg_temp.check_notes(not finance_private.notification_definition_valid(jsonb_set(d,'{parts}',d->'parts'||'[" extra"]'::jsonb)),'notes must be last');

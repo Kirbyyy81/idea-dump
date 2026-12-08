@@ -12,7 +12,8 @@ export function parseFinanceNotification(event: FinanceNotificationEventInput, p
     if (sensitive.test(text)) return { status:'ignored', failure_code:'sensitive_notification', payload:null, date_provenance:'unavailable' };
     const ignoredByRule = matchesNotificationIgnoreRule(parts, patterns, { userId, sourceId: event.source_id, sourcePackage: event.source_package });
     const amounts = [...body.matchAll(new RegExp(moneyToken,'ig'))];
-    const balanceOnly = /\b(?:available |current )?balance\b/i.test(body) && !/\b(?:paid|sent|received|payment|transferred|purchase|debited|credited|refund|withdrawal)\b/i.test(text);
+    const balanceOnly = /\b(?:available |current )?balance\b/i.test(body) && !(event.source_package === 'my.rytbank.app' && /\bhas settled their balance of (?:RM|MYR)\s*\d/i.test(body))
+        && !/\b(?:paid|sent|received|payment|transferred|purchase|debited|credited|refund|withdrawal)\b/i.test(text);
     if (ignoredByRule || irrelevant.test(text) || !new RegExp(moneyToken,'i').test(text) || balanceOnly) {
         return { status:'ignored', failure_code:'not_transaction', payload:null, date_provenance:'unavailable' };
     }

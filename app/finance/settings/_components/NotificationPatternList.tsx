@@ -1,6 +1,7 @@
 import { Button } from '@/components/atoms/Button';
 import { Toggle } from '@/components/atoms/Toggle';
-import type { FinanceNotificationPart, FinanceNotificationPattern } from '@/lib/types';
+import { notificationFormatText } from '@/lib/finance/notifications/editor';
+import type { FinanceNotificationPattern } from '@/lib/types';
 
 export type NotificationPattern = Pick<FinanceNotificationPattern, 'id' | 'name' | 'definition' | 'is_active' | 'evidence_valid' | 'revision' | 'origin' | 'source_package'>;
 
@@ -9,10 +10,6 @@ interface NotificationPatternListProps {
     disabled: boolean;
     onEdit: (pattern: NotificationPattern, trigger: HTMLButtonElement) => void;
     onToggle: (pattern: NotificationPattern, active: boolean) => void;
-}
-
-function slotLabel(part: Exclude<FinanceNotificationPart, string>) {
-    return part.kind === 'foreign_money' ? 'foreign currency and amount' : part.field?.replace(/_/g, ' ') || part.kind;
 }
 
 const originLabels = {
@@ -25,12 +22,12 @@ const formatClass = 'whitespace-pre-wrap font-mono text-xs leading-relaxed text-
 
 export function NotificationPatternList({ patterns, disabled, onEdit, onToggle }: NotificationPatternListProps) {
     const rows = patterns.map(pattern => {
-        const { action, direction, parts } = pattern.definition;
+        const { action, direction } = pattern.definition;
         const ignoresNotification = action === 'ignore';
         return {
             pattern,
             originLabel: originLabels[pattern.origin ?? 'starter'],
-            format: (ignoresNotification ? 'Starts with: ' : '') + parts.map(part => typeof part === 'string' ? part : `[${slotLabel(part)}]`).join(''),
+            format: (ignoresNotification ? 'Starts with: ' : '') + notificationFormatText(pattern.definition),
             actionLabel: ignoresNotification ? 'Ignore notification' : 'Extract fields',
             directionLabel: ignoresNotification ? 'Not applicable' : direction ? <span className="capitalize">{direction}</span> : 'Not specified',
         };

@@ -23,6 +23,7 @@ export function notificationForeignMoneySpans(text: string) {
 
 const kinds: Record<string, string> = {
     amount: '(?:RM|MYR)\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\.\\d{2}(?!\\d|\\.\\d)',
+    quoted_group: '(?:"[^\\s"“”][^"“”]{0,119}"|“[^\\s"“”][^"“”]{0,119}”)',
     foreign_money: foreignMoneyCapture,
     date: dateToken, time: '\\d{1,2}:\\d{2}\\s*(?:am|pm)',
     text: '.{1,500}?', reference: '[\\p{L}\\p{N}/@._-]{1,200}?',
@@ -61,6 +62,7 @@ export function validNotificationDefinition(input: unknown): input is FinanceNot
             if (!p || Object.keys(p).some(k => !['kind','field'].includes(k)) || !Object.hasOwn(kinds,p.kind)) return false;
             if (seenKinds.has(p.kind)) return false;
             seenKinds.add(p.kind);
+            if (p.kind === 'quoted_group' && ('field' in p || d.match || d.trailing_sentence)) return false;
             if (p.kind === 'foreign_money' && (p.field !== 'foreign_amount' || d.match)) return false;
             if (p.kind !== 'foreign_money' && p.field === 'foreign_amount') return false;
             if (p.kind === 'notes' && (p.field !== 'notes' || i !== d.parts.length - 1 || d.match || d.trailing_sentence)) return false;

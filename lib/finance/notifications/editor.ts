@@ -6,7 +6,7 @@ const slots: Record<string, Exclude<FinanceNotificationPart, string>> = {
     merchant: { kind: 'text', field: 'merchant' }, notes: { kind: 'notes', field: 'notes' },
     'transaction date': { kind: 'date', field: 'transaction_date' }, 'reference number': { kind: 'reference', field: 'reference_number' },
     'foreign currency and amount': { kind: 'foreign_money', field: 'foreign_amount' },
-    time: { kind: 'time' }, text: { kind: 'text' }, money: { kind: 'amount' }, date: { kind: 'date' }, reference: { kind: 'reference' },
+    'quoted group name': { kind: 'quoted_group' }, time: { kind: 'time' }, text: { kind: 'text' }, money: { kind: 'amount' }, date: { kind: 'date' }, reference: { kind: 'reference' },
 };
 export const notificationEditorFields = Object.keys(slots);
 export function notificationFormatText(definition: FinanceNotificationPatternDefinition) {
