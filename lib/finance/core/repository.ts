@@ -765,7 +765,7 @@ export async function listFinanceDuplicateCandidates(input: {
 }
 
 export async function listFinanceNotificationPatterns(userId: string, sourceId: string) {
-    return createAdminClient().rpc('finance_notification_patterns_for_user_v2', { p_user_id: userId, p_source_id: sourceId });
+    return createAdminClient().rpc('finance_notification_patterns_for_user_v3', { p_user_id: userId, p_source_id: sourceId });
 }
 
 export async function updateFinanceNotificationPatternStatus(userId: string, sourceId: string, id: string, active: boolean, revision: number) {
