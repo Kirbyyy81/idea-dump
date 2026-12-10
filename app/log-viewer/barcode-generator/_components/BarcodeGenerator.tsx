@@ -169,7 +169,7 @@ function BarcodeWorkspace() {
                                 <span className="min-w-0 flex-1 break-all font-mono">{value}</span>
                             </Button>
                             <Button variant="ghost" type="button" aria-label={`Delete ${value}`}
-                                className="absolute right-1 top-1 h-10 w-10 p-0 text-text-secondary opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 hover:text-error"
+                                className="absolute right-0 top-0 h-11 w-11 p-0 text-text-secondary opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:text-error"
                                 ref={element => {
                                     if (element) deleteRefs.current.set(value, element);
                                     else deleteRefs.current.delete(value);

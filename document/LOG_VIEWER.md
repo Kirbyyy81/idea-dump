@@ -100,7 +100,7 @@ Also run the audits, lint, TypeScript, full tests, and production build required
 
 ## Barcode Generator
 
-The **Log Viewer** parent navigation item opens `/log-viewer`. Its only submenu item is **Barcode Generator** at `/log-viewer/barcode-generator`, using the same `log_viewer` access rules.
+The **Log Viewer** parent navigation item opens `/log-viewer`. Its submenu links to **Barcode Generator** at `/log-viewer/barcode-generator` and **JSON to TXT** at `/log-viewer/json-to-txt`. Both use the existing `log_viewer` permissions.
 
 - Enter or paste one identifier containing ASCII letters (`A-Z`, `a-z`) and numbers (`0-9`). Code 128 generates automatically after a 400 ms pause.
 - Scan the black-on-white barcode directly from the screen. Input changes immediately remove the previous preview.
@@ -122,3 +122,13 @@ npx playwright test tests/browser/barcode-generator.spec.ts tests/browser/log-vi
 ```
 
 The barcode unit suite independently decodes SVG bars with ZXing, and browser fixtures exercise desktop/mobile layout, navigation, history, auth changes, and network-free generation. Physical acceptance with Ashley's usual scanner and target display remains required. See [PRD 014](prd/PRD_014.md).
+
+## JSON to TXT
+
+Open **Log Viewer → JSON to TXT** to choose or drop one JSON file, paste JSON text, or paste a copied file when the browser exposes it. The converter works in browser memory. Nothing is uploaded or saved to browser storage, and the original file stays unchanged.
+
+After validation, the converter removes only spaces, tabs and line breaks outside JSON strings. The preview, clipboard and TXT file contain the same text, preserving large numbers, escape sequences, field order and duplicate keys. There is no added newline or surrounding pair of quotes. Empty or invalid input clears the preview and disables both actions.
+
+A file named `yes_shop_scan_type_config.json` downloads as `yes_shop_scan_type_config.txt`. Text entered or pasted into the editor downloads as `config.txt`. If clipboard access is unavailable, select and copy the preview manually or use **Download .txt**.
+
+Run `npm run test:log-viewer` and `npx playwright test tests/browser/json-to-txt.spec.ts` to check conversion and export.

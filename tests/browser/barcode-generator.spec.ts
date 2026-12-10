@@ -105,7 +105,8 @@ test('generates automatically, preserves digits, and recalls seven values withou
     await expect(page.getByRole('link', { name: 'Barcode Generator', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('link', { name: 'Log Viewer', exact: true })).toHaveAttribute('href', '/log-viewer');
     await expect(page.getByRole('link', { name: 'View logs', exact: true })).toHaveCount(0);
-    await expect(page.locator('#sidebar-log_viewer-submenu').getByRole('link')).toHaveCount(1);
+    await expect(page.locator('#sidebar-log_viewer-submenu').getByRole('link')).toHaveCount(2);
+    await expect(page.getByRole('link', { name: 'JSON to TXT', exact: true })).toHaveAttribute('href', '/log-viewer/json-to-txt');
     if (testInfo.project.name === 'mobile') {
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog', { name: 'Mobile navigation' })).toHaveCount(0);
