@@ -232,7 +232,8 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
 
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
-    await expect(receipt).toHaveText(/^Purchase · 1 Oct 2026\s*RM\s*94\.00$/);
+    await expect(receipt).toHaveAccessibleName(/^Purchase · 1 Oct 2026\s*RM\s*94\.00$/);
+    await expect(receipt).toHaveText(/^Purchase\s*RM\s*94\.00$/);
     await receipt.hover();
     await expect(receipt).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(tissues).toHaveCount(0);
@@ -509,8 +510,9 @@ test('edits existing stock with unknown price and date', async ({ page }) => {
     fixture.purchases[0].total_paid = null;
     const { commands } = await setup(page, fixture);
     await page.getByRole('link', { name: 'Purchases', exact: true }).click();
-    await expect(page.getByRole('button', { name: /^Existing stock · Date unknown/ })).toContainText(/RM\s*40\.00Known total/);
-    await page.getByRole('button', { name: 'Purchase actions', exact: true }).first().click();
+    const undated = page.getByRole('region', { name: 'Date unknown', exact: true });
+    await expect(undated.getByRole('button', { name: /^Existing stock · Date unknown/ })).toContainText(/RM\s*40\.00Known total/);
+    await undated.getByRole('button', { name: 'Purchase actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Edit purchase', exact: true }).click();
     const line = page.getByRole('region', { name: 'Purchase item 1', exact: true });
     await expect(line.getByLabel('Line total (RM)')).toHaveValue('');

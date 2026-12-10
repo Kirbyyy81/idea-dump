@@ -31,29 +31,42 @@ export function PurchaseHistory({ data, productId, purchaseDate, canLinkFinance,
     onEdit: (purchase: InventoryReceipt) => void;
     onDelete: (purchase: InventoryReceipt) => void;
 }) {
+    const groupId = useId();
     const itemsByReceipt = new Map<string, InventoryPurchase[]>();
     for (const item of data.purchases) {
         const items = itemsByReceipt.get(item.receipt_id);
         if (items) items.push(item);
         else itemsByReceipt.set(item.receipt_id, [item]);
     }
-    const receipts = inventoryReceipts(data).flatMap((purchase) => {
-        if (purchaseDate && purchase.purchased_on !== purchaseDate) return [];
+    const receiptsByDate = new Map<string | null, { purchase: InventoryReceipt; items: InventoryPurchase[]; visibleItems: InventoryPurchase[] }[]>();
+    for (const purchase of inventoryReceipts(data)) {
+        if (purchaseDate && purchase.purchased_on !== purchaseDate) continue;
         const items = itemsByReceipt.get(purchase.id) ?? [];
         const visibleItems = productId ? items.filter((item) => item.product_id === productId) : items;
-        return visibleItems.length ? [{ purchase, items, visibleItems }] : [];
-    });
+        if (!visibleItems.length) continue;
+        const receipt = { purchase, items, visibleItems };
+        const group = receiptsByDate.get(purchase.purchased_on);
+        if (group) group.push(receipt);
+        else receiptsByDate.set(purchase.purchased_on, [receipt]);
+    }
 
-    if (!receipts.length) return <p className="text-sm text-text-secondary">
+    if (!receiptsByDate.size) return <p className="text-sm text-text-secondary">
         {productId || purchaseDate ? 'No purchases match your filters.' : 'No purchases recorded yet.'}
     </p>;
 
-    return <div className="space-y-2">
-        {receipts.map(({ purchase, items, visibleItems }) => (
-            <PurchaseHistoryRow key={`${productId ?? 'all'}:${purchase.id}`} purchase={purchase} items={items} visibleItems={visibleItems}
-                onEdit={() => onEdit(purchase)} onLink={canLinkFinance ? () => onLink(purchase) : undefined}
-                onDelete={() => onDelete(purchase)} />
-        ))}
+    const days = [...receiptsByDate].sort(([a], [b]) => (b ?? '').localeCompare(a ?? ''));
+    return <div className="space-y-6">
+        {days.map(([date, receipts]) => {
+            const headingId = `${groupId}-${date ?? 'unknown'}`;
+            return <section key={headingId} aria-labelledby={headingId} className="space-y-2">
+                <h2 id={headingId} className="text-base font-bold">{inventoryDateLabel(date)}</h2>
+                {receipts.map(({ purchase, items, visibleItems }) => (
+                    <PurchaseHistoryRow key={`${productId ?? 'all'}:${purchase.id}`} purchase={purchase} items={items} visibleItems={visibleItems}
+                        onEdit={() => onEdit(purchase)} onLink={canLinkFinance ? () => onLink(purchase) : undefined}
+                        onDelete={() => onDelete(purchase)} />
+                ))}
+            </section>;
+        })}
     </div>;
 }
 
@@ -72,11 +85,14 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onD
     const order = [purchase.store_name, purchase.order_reference].filter(Boolean).join(' · ');
     const knownPrices = items.flatMap((item) => item.total_paid === null ? [] : [item.total_paid]);
     const total = knownPrices.reduce((sum, price) => sum + price, 0);
+    const amount = knownPrices.length ? money(total) : 'Price unknown';
+    const partialTotal = knownPrices.length > 0 && knownPrices.length < items.length;
+    const summary = [`${title} · ${date}`, order, amount, partialTotal ? 'Known total' : ''].filter(Boolean).join(' ');
 
     return <section className="rounded-lg border border-border-default bg-bg-surface">
         <div className="flex items-center gap-1 pr-1 sm:pr-2">
             <h3 className="min-w-0 flex-1">
-                <button type="button" aria-expanded={expanded} aria-controls={itemsId}
+                <button type="button" aria-label={summary} aria-expanded={expanded} aria-controls={itemsId}
                     onClick={(event) => {
                         if (event.detail <= 1) setExpanded((open) => !open);
                     }}
@@ -88,12 +104,12 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, onEdit, onLink, onD
                     className="flex min-h-14 w-full cursor-pointer select-none items-center gap-2 rounded-md px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-strong sm:gap-3">
                     <ChevronDown size={16} aria-hidden="true" className={`shrink-0 ${expanded ? 'rotate-180' : ''}`} />
                     <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold">{title} · {date}</span>
+                        <span className="block text-sm font-semibold">{title}</span>
                         {order && <span className="block break-words text-xs font-medium">{order}</span>}
                     </span>
                     <span className="text-right">
-                        <span className="block text-sm font-semibold tabular-nums">{knownPrices.length ? money(total) : 'Price unknown'}</span>
-                        {knownPrices.length > 0 && knownPrices.length < items.length && <span className="block text-xs font-normal text-text-secondary">Known total</span>}
+                        <span className="block text-sm font-semibold tabular-nums">{amount}</span>
+                        {partialTotal && <span className="block text-xs font-normal text-text-secondary">Known total</span>}
                     </span>
                 </button>
             </h3>

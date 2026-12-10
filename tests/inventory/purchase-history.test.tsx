@@ -39,10 +39,28 @@ beforeEach(() => {
     mocks.search = '';
 });
 
+it('groups separate receipts by purchase date, newest date first and unknown dates last', () => {
+    const older = inventoryFixture.purchases.find(item => item.id === id.oldBatch)!;
+    const undated = { ...older, id: 'undated-item', receipt_id: 'undated-receipt', kind: 'existing' as const,
+        purchased_on: null, receipt_created_at: '2026-11-02T00:00:00Z' };
+    const sameDay = { ...older, id: 'same-day-item', receipt_id: 'same-day-receipt', purchased_on: '2026-10-01',
+        receipt_created_at: '2026-10-02T00:00:00Z', store_name: 'Second shop' };
+    const backdated = { ...older, receipt_created_at: '2026-11-01T00:00:00Z' };
+    render(page({ ...inventoryFixture, purchases: [undated, backdated, sameDay, ...inventoryFixture.purchases.filter(item => item.receipt_id === id.purchase)] }));
+
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual(['1 Oct 2026', '1 Aug 2026', 'Date unknown']);
+    const october = within(screen.getByRole('region', { name: '1 Oct 2026' }));
+    expect(october.getAllByRole('button', { name: /^Purchase · 1 Oct 2026/ }).map(button => button.textContent))
+        .toEqual([expect.stringContaining('Second shop'), expect.stringMatching(/RM\s*94\.00/)]);
+    expect(within(screen.getByRole('region', { name: '1 Aug 2026' })).getByRole('button', { name: /^Purchase · 1 Aug 2026/ })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Date unknown' })).getByRole('button', { name: /^Existing stock · Date unknown/ })).toBeTruthy();
+});
+
 it('filters and clears purchases without losing the product or unrelated query parameters', async () => {
     mocks.search = `product=${id.shampoo}&date=2026-10-01&extra=keep`;
     const view = render(page());
     expect(screen.getAllByRole('button', { name: /^Purchase ·/ })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual(['1 Oct 2026']);
     fireEvent.click(purchaseButton());
     expect(screen.getByText(/Dove Shampoo · 500 ml bottle/)).toBeTruthy();
     expect(screen.queryByText(/Tissues · Five boxes/)).toBeNull();
