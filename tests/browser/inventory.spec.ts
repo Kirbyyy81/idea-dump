@@ -232,8 +232,8 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
 
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
-    await expect(receipt).toHaveAccessibleName(/^Purchase · 1 Oct 2026\s*RM\s*94\.00$/);
-    await expect(receipt).toHaveText(/^Purchase\s*RM\s*94\.00$/);
+    await expect(receipt).toHaveAccessibleName(/^Purchase · 1 Oct 2026 Dove Shampoo, Tissues RM\s*94\.00$/);
+    await expect(receipt.getByText('Dove Shampoo, Tissues', { exact: true })).toBeVisible();
     await receipt.hover();
     await expect(receipt).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(tissues).toHaveCount(0);
@@ -255,6 +255,36 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     await expect(editor).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
+    expect(commands).toEqual([]);
+});
+
+test('finds receipts by item, size, store, and reference without expanding them', async ({ page }) => {
+    const fixture = structuredClone(inventoryFixture);
+    for (const item of fixture.purchases) {
+        if (item.receipt_id === id.purchase) Object.assign(item, { store_name: 'Café Shop', order_reference: 'SP-012' });
+    }
+    const { commands } = await setup(page, fixture);
+    await page.getByRole('link', { name: 'Purchases', exact: true }).click();
+    const search = page.getByLabel('Search purchases', { exact: true });
+    const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
+    const olderReceipt = page.getByRole('button', { name: /^Purchase · 1 Aug 2026/ });
+
+    await search.fill('  DOVE 250 ML ');
+    await expect(receipt).toHaveAttribute('aria-expanded', 'false');
+    await expect(receipt.getByText('Dove Shampoo', { exact: true })).toBeVisible();
+    await expect(receipt).toContainText('250 ml bottle');
+    await expect(olderReceipt).toHaveCount(0);
+    await choose(page, 'Product', 'Tissues');
+    await expect(page.getByText('No purchases match your filters.')).toBeVisible();
+    await choose(page, 'Product', 'All products');
+    await search.fill('cafe');
+    await expect(receipt).toBeVisible();
+    await expect(olderReceipt).toHaveCount(0);
+    await search.fill('sp-012');
+    await expect(receipt).toContainText('SP-012');
+    await expect(olderReceipt).toHaveCount(0);
+    await search.clear();
+    await expect(olderReceipt).toBeVisible();
     expect(commands).toEqual([]);
 });
 

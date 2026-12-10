@@ -85,6 +85,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
     const purchaseDate = view === 'purchases' ? normalizeDate(searchParams.get('date')) ?? '' : '';
     const selectedProduct = data.products.find((product) => product.id === productId);
     const [search, setSearch] = useState(''); const [category, setCategory] = useState(''); const [subcategory, setSubcategory] = useState('');
+    const [purchaseSearch, setPurchaseSearch] = useState('');
     const [dialog, setDialog] = useState<Dialog | null>(() => view === 'shelf' && productId ? { type: 'detail', id: productId } : null);
     const [layout, setLayout] = useState<ShelfLayout>(initialLayout);
     useEffect(() => {
@@ -202,6 +203,8 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 </div>}
             </>}
             {(view === 'purchases' || view === 'usage') && <div className="flex flex-wrap items-end gap-3">
+                {view === 'purchases' && <Input label="Search purchases" placeholder="Item, store, or order reference" value={purchaseSearch}
+                    onValueChange={setPurchaseSearch} containerClassName="w-full min-w-0 sm:flex-1 sm:basis-64" />}
                 <Select label="Product" value={productId ?? ''} options={[{ value: '', label: 'All products' }, ...data.products.map((product) => ({ value: product.id, label: product.name }))]}
                     onChange={(id) => updateHistoryFilter('product', id)} className="w-full sm:w-72" />
                 {view === 'purchases' && <DatePicker label="Purchase date" ariaLabel="Purchase date" placeholder="All dates"
@@ -210,7 +213,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 {productId && !selectedProduct && <p className="text-sm text-text-secondary">Product unavailable. Choose another product to view its history.</p>}
             </div>}
             {view === 'price-check' && <PriceCheck key={productId ?? 'manual'} data={data} initialProductId={productId} />}
-            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} purchaseDate={purchaseDate} canLinkFinance={canLinkFinance} onLink={link}
+            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} purchaseDate={purchaseDate} search={purchaseSearch} canLinkFinance={canLinkFinance} onLink={link}
                 onEdit={(purchase) => setDialog({ type: 'edit_purchase', purchase })}
                 onDelete={(purchase) => setDialog({ type: 'delete_purchase', purchase })} />}
             {view === 'usage' && <UsageHistory data={data} productId={productId} onAction={action} />}
