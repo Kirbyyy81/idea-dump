@@ -11,12 +11,11 @@ import { Select } from '@/components/atoms/Select';
 import { FormDialog } from '@/components/molecules/FormDialog';
 import { Toast } from '@/components/molecules/Toast';
 import type { InventoryData, InventoryMutation, InventoryReceipt, InventoryExpense, InventoryProduct } from '@/lib/types';
-import { inventoryRequest } from '@/lib/inventory/core/client';
+import { inventoryMutationOptions, inventoryRequest } from '@/lib/inventory/core/client';
 import { inventoryReceipts, productStock, quantityText } from '@/lib/inventory/core/values';
 import { normalizeDate } from '@/shared/date';
 import { ProductForm } from './ProductForm';
 import { DeleteProduct } from './DeleteProduct';
-import { ReceiveCart } from './ReceiveCart';
 import { StockAction, type StockActionChoice } from './StockAction';
 import { EditPurchase } from './EditPurchase';
 import { DeletePurchase } from './ManagePurchase';
@@ -28,7 +27,7 @@ import { StockSummary } from './StockSummary';
 import { PurchaseHistory, UsageHistory } from './InventoryHistory';
 import { panelClass } from './fields';
 
-type Dialog = { type: 'product'; id?: string } | { type: 'cart'; productId?: string } | { type: 'detail'; id: string }
+type Dialog = { type: 'product'; id: string } | { type: 'detail'; id: string }
     | { type: 'delete_product'; product: InventoryProduct }
     | { type: 'delete_purchase'; purchase: InventoryReceipt }
     | { type: 'stock'; choice: StockActionChoice } | { type: 'finance' | 'edit_purchase'; purchase: InventoryReceipt; expense?: InventoryExpense };
@@ -37,7 +36,6 @@ const inventorySaveMessages: Partial<Record<InventoryMutation['action'], string>
     delete_product: 'Product deleted.',
     delete_purchase: 'Purchase deleted.',
     merge_purchases: 'Purchases merged.',
-    receive: 'Stock added to your shelf.',
 };
 const LAYOUT_KEY = 'inventory-shelf-layout';
 function initialLayout(): ShelfLayout {
@@ -78,13 +76,14 @@ function ShelfCard({ product, data, onOpen, onAddStock, onStartUsing, onEdit, on
 }
 export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }: { initialData: InventoryData; canLinkFinance: boolean; view?: 'shelf' | 'purchases' | 'usage' | 'price-check' }) {
     const [data, setData] = useState(initialData);
-    const addProductRef = useRef<HTMLButtonElement>(null);
+    const addProductRef = useRef<HTMLAnchorElement>(null);
     const router = useRouter();
     const searchParams = useSearchParams();
     const productId = searchParams.get('product') || undefined;
     const purchaseDate = view === 'purchases' ? normalizeDate(searchParams.get('date')) ?? '' : '';
     const selectedProduct = data.products.find((product) => product.id === productId);
     const [search, setSearch] = useState(''); const [category, setCategory] = useState(''); const [subcategory, setSubcategory] = useState('');
+    const [purchaseSearch, setPurchaseSearch] = useState('');
     const [dialog, setDialog] = useState<Dialog | null>(() => view === 'shelf' && productId ? { type: 'detail', id: productId } : null);
     const [layout, setLayout] = useState<ShelfLayout>(initialLayout);
     useEffect(() => {
@@ -113,7 +112,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
     const detail = dialog?.type === 'detail' ? data.products.find((product) => product.id === dialog.id) : null;
     async function save(mutation: InventoryMutation) {
         setNotice(null);
-        const result = await inventoryRequest<{ id: string }>('/api/inventory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mutation) });
+        const result = await inventoryRequest<{ id: string }>('/api/inventory', inventoryMutationOptions(mutation));
         if (mutation.action === 'delete_product') {
             setData(current => {
                 const removedItems = new Set(current.purchases.filter(item => item.product_id === mutation.payload.id).map(item => item.id));
@@ -153,6 +152,14 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
     };
     const action = (choice: StockActionChoice) => setDialog({ type: 'stock', choice });
     const link = (purchase: InventoryReceipt) => setDialog({ type: 'finance', purchase });
+    const addStockHref = (product?: string) => {
+        const params = new URLSearchParams();
+        const path = view === 'shelf' ? '/inventory' : `/inventory/${view}`;
+        const query = searchParams.toString();
+        if (path !== '/inventory' || query) params.set('returnTo', `${path}${query ? `?${query}` : ''}`);
+        if (product) params.set('product', product);
+        return params.size ? `/inventory/add-stock?${params}` : '/inventory/add-stock';
+    };
     const updateHistoryFilter = (name: 'product' | 'date', value: string) => {
         const params = new URLSearchParams(searchParams.toString());
         if (value) params.set(name, value);
@@ -160,20 +167,20 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
         const query = params.toString();
         router.replace(`/inventory/${view}${query ? `?${query}` : ''}`, { scroll: false });
     };
-    return <AppShell pageTitle={view === 'shelf' ? 'Inventory' : view === 'purchases' ? 'Purchases' : view === 'usage' ? 'Usage history' : 'Price checker'} contentClassName="p-4 md:p-6" headerClassName="flex-row items-center justify-between gap-3" headerAction={view !== 'price-check' ? <Button className="whitespace-nowrap" icon={<Plus size={16} />} onClick={() => setDialog({ type: 'cart' })}>Add stock</Button> : undefined}>
+    return <AppShell pageTitle={view === 'shelf' ? 'Inventory' : view === 'purchases' ? 'Purchases' : view === 'usage' ? 'Usage history' : 'Price checker'} contentClassName="p-4 md:p-6" headerClassName="flex-row items-center justify-between gap-3" headerAction={view !== 'price-check' ? <Link href={addStockHref()} className="btn-primary whitespace-nowrap"><Plus size={16} aria-hidden="true" className="mr-2" />Add stock</Link> : undefined}>
         <div className="space-y-5">
             {view === 'shelf' && <>
                 <div className="flex flex-wrap items-end gap-3"><Input label="Search products" value={search} onValueChange={setSearch} containerClassName="min-w-0 flex-1 basis-52" />
                     <Select label="Category" value={category} onChange={(value) => { setCategory(value); setSubcategory(''); }} options={[{ value: '', label: 'All categories' }, ...activeCategories.map((item) => ({ value: item.name, label: item.name }))]} className="w-full sm:w-48" />
                     <Select label="Subcategory" value={subcategory} onChange={setSubcategory} disabled={!category} options={[{ value: '', label: 'All subcategories' }, ...subcategories.map((value) => ({ value, label: value }))]} className="w-full sm:w-48" />
-                    <Button ref={addProductRef} variant="secondary" onClick={() => setDialog({ type: 'product' })}>Add product</Button>
+                    <Link ref={addProductRef} className="btn-secondary" href="/inventory/add-product">Add product</Link>
                     <LayoutToggle layout={layout} onChange={(next) => { setLayout(next); window.localStorage.setItem(LAYOUT_KEY, next); }} /></div>
                 {!products.length && <div className={`${panelClass} flex flex-col items-center gap-3 py-12`}><Package size={30} aria-hidden="true" /><h2 className="text-lg font-bold">{data.products.length ? 'No matching products' : 'Your shelf is ready'}</h2>
-                    {!data.products.length && <Button onClick={() => setDialog({ type: 'product' })}>Create your first product</Button>}</div>}
+                    {!data.products.length && <Link className="btn-primary" href="/inventory/add-product">Create your first product</Link>}</div>}
                 {products.length > 0 && layout === 'shelf' && <div role="region" aria-label="Inventory shelf" className="space-y-6">
                     {grouped.map(([categoryName, groupProducts]) => <section key={categoryName} aria-label={`${categoryName} shelf`} className="space-y-3">
                         <h2 className="text-base font-bold">{categoryName}</h2>
-                        <div className="flex flex-wrap gap-3">{groupProducts.map((product) => <ShelfCard key={product.id} product={product} data={data} onOpen={() => setDialog({ type: 'detail', id: product.id })} onAddStock={() => setDialog({ type: 'cart', productId: product.id })} onStartUsing={() => action({ action: 'start', productId: product.id })} onEdit={() => setDialog({ type: 'product', id: product.id })} onDelete={() => setDialog({ type: 'delete_product', product })} />)}</div>
+                        <div className="flex flex-wrap gap-3">{groupProducts.map((product) => <ShelfCard key={product.id} product={product} data={data} onOpen={() => setDialog({ type: 'detail', id: product.id })} onAddStock={() => router.push(addStockHref(product.id))} onStartUsing={() => action({ action: 'start', productId: product.id })} onEdit={() => setDialog({ type: 'product', id: product.id })} onDelete={() => setDialog({ type: 'delete_product', product })} />)}</div>
                     </section>)}
                 </div>}
                 {products.length > 0 && layout === 'table' && <div role="region" aria-label="Inventory table" tabIndex={0} className="relative overflow-x-auto rounded-lg border border-border-default bg-bg-surface"> {/* NOSONAR - scroll region requires keyboard focus */}
@@ -191,7 +198,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                                     {stock.estimate.days ?? '-'}
                                 </td>
                                 <td className="px-2 py-3"><ActionMenu portal label={`${product.name} actions`} items={[
-                                    { label: 'Add stock', onSelect: () => setDialog({ type: 'cart', productId: product.id }) },
+                                    { label: 'Add stock', onSelect: () => router.push(addStockHref(product.id)) },
                                     { label: 'Start using', disabled: !stock.units, onSelect: () => action({ action: 'start', productId: product.id }) },
                                     { label: 'Edit product', onSelect: () => setDialog({ type: 'product', id: product.id }) },
                                     { label: 'Delete product', onSelect: () => setDialog({ type: 'delete_product', product }) },
@@ -202,6 +209,8 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 </div>}
             </>}
             {(view === 'purchases' || view === 'usage') && <div className="flex flex-wrap items-end gap-3">
+                {view === 'purchases' && <Input label="Search purchases" placeholder="Item, store, or order reference" value={purchaseSearch}
+                    onValueChange={setPurchaseSearch} containerClassName="w-full min-w-0 sm:flex-1 sm:basis-64" />}
                 <Select label="Product" value={productId ?? ''} options={[{ value: '', label: 'All products' }, ...data.products.map((product) => ({ value: product.id, label: product.name }))]}
                     onChange={(id) => updateHistoryFilter('product', id)} className="w-full sm:w-72" />
                 {view === 'purchases' && <DatePicker label="Purchase date" ariaLabel="Purchase date" placeholder="All dates"
@@ -210,23 +219,22 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 {productId && !selectedProduct && <p className="text-sm text-text-secondary">Product unavailable. Choose another product to view its history.</p>}
             </div>}
             {view === 'price-check' && <PriceCheck key={productId ?? 'manual'} data={data} initialProductId={productId} />}
-            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} purchaseDate={purchaseDate} canLinkFinance={canLinkFinance} onLink={link}
+            {view === 'purchases' && <PurchaseHistory data={data} productId={productId} purchaseDate={purchaseDate} search={purchaseSearch} canLinkFinance={canLinkFinance} onLink={link}
                 onEdit={(purchase) => setDialog({ type: 'edit_purchase', purchase })}
                 onDelete={(purchase) => setDialog({ type: 'delete_purchase', purchase })} />}
             {view === 'usage' && <UsageHistory data={data} productId={productId} onAction={action} />}
         </div>
-        {dialog?.type === 'product' && <FormDialog title={dialog.id ? 'Edit product' : 'Add product'} onClose={close}><ProductForm key={dialog.id ?? 'new'} productId={dialog.id} data={data} save={save} onSaved={close} /></FormDialog>}
+        {dialog?.type === 'product' && <FormDialog title="Edit product" onClose={close}><ProductForm key={dialog.id} productId={dialog.id} data={data} save={save} onSaved={close} /></FormDialog>}
         {dialog?.type === 'delete_product' && <DeleteProduct product={dialog.product} save={save} onClose={close} onDeleted={() => {
             close(); requestAnimationFrame(() => addProductRef.current?.focus());
         }} />}
-        {dialog?.type === 'cart' && <ReceiveCart initialProductId={dialog.productId} data={data} save={save} onClose={close} />}
         {dialog?.type === 'stock' && <StockAction choice={dialog.choice} data={data} save={save} onClose={close} />}
         {dialog?.type === 'edit_purchase' && <EditPurchase key={`${dialog.purchase.id}:${dialog.purchase.revision}`}
             purchase={dialog.purchase} expense={dialog.expense} data={data} save={save} onClose={close} canLinkFinance={canLinkFinance} />}
         {dialog?.type === 'delete_purchase' && <DeletePurchase purchase={dialog.purchase} data={data} save={save} onClose={close} />}
         {dialog?.type === 'finance' && <FinanceLink purchase={dialog.purchase} save={save} onClose={close} onSelect={(expense) => setDialog({ type: 'edit_purchase', purchase: dialog.purchase, expense })} />}
         {detail && <FormDialog title={detail.name} onClose={close}><div className="space-y-6">
-            <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => setDialog({ type: 'product', id: detail.id })}>Edit product</Button><Button onClick={() => setDialog({ type: 'cart', productId: detail.id })}>Add stock</Button></div>
+            <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => setDialog({ type: 'product', id: detail.id })}>Edit product</Button><Link href={addStockHref(detail.id)} className="btn-primary">Add stock</Link></div>
             <div className="flex flex-wrap gap-2">
                 <Link className="btn-secondary" href={`/inventory/purchases?product=${encodeURIComponent(detail.id)}`}>Purchase history</Link>
                 <Link className="btn-secondary" href={`/inventory/usage?product=${encodeURIComponent(detail.id)}`}>Usage history</Link>

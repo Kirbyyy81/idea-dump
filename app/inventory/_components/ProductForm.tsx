@@ -9,8 +9,8 @@ import { useInventoryAction, type InventorySave } from '@/lib/inventory/core/cli
 import { InventoryErrorNotice } from './fields';
 
 const newVariant = (): InventoryVariantInput => ({ id: crypto.randomUUID(), label: '', size: 1, pack_quantity: 1, sheets_per_item: null });
-export function ProductForm({ data, productId, save, onSaved, onCancel }: {
-    data: InventoryData; productId?: string; save: InventorySave; onSaved: (id: string) => void; onCancel?: () => void;
+export function ProductForm({ data, productId, save, onSaved, onCancel, standalone = false }: {
+    data: InventoryData; productId?: string; save: InventorySave; onSaved: (id: string) => void; onCancel?: () => void; standalone?: boolean;
 }) {
     const original = data.products.find((product) => product.id === productId);
     const [product, setProduct] = useState<InventoryProductInput>(() => original
@@ -25,6 +25,7 @@ export function ProductForm({ data, productId, save, onSaved, onCancel }: {
         && data.categories.find((categoryItem) => categoryItem.id === item.category_id)?.name.trim().toLowerCase() === product.category.trim().toLowerCase())
         .map((item) => item.name).concat(product.subcategory?.trim() ?? []))].sort((a, b) => a.localeCompare(b));
     const { busy, error, run } = useInventoryAction(save);
+    const SizesHeading = standalone ? 'h2' : 'h3';
     const unitFixed = data.purchases.some((item) => item.product_id === product.id);
     const editVariant = (id: string, change: Partial<InventoryVariantInput>) => setProduct((current) => ({ ...current, variants: current.variants.map((variant) => variant.id === id ? { ...variant, ...change } : variant) }));
     return <form noValidate className="space-y-5" onSubmit={(event) => { event.preventDefault(); void run({ action: 'save_product', payload: product }, ({ id }) => onSaved(id)); }}>
@@ -56,7 +57,7 @@ export function ProductForm({ data, productId, save, onSaved, onCancel }: {
                         variants: product.variants.map((variant) => ({ ...variant, size: value === 'count' ? 1 : variant.size, sheets_per_item: null })) })} />
                 <Input label="Item label" value={product.item_label} placeholder="bottles, jars, boxes" maxLength={30} onValueChange={(item_label) => setProduct({ ...product, item_label })} required />
             </div>
-            <div className="flex items-center justify-between"><h3 className="font-bold">Sizes and packs</h3><Button type="button" variant="secondary" disabled={product.variants.length >= 30} onClick={() => setProduct({ ...product, variants: [...product.variants, newVariant()] })}>Add variant</Button></div>
+            <div className="flex items-center justify-between"><SizesHeading className="font-bold">Sizes and packs</SizesHeading><Button type="button" variant="secondary" disabled={product.variants.length >= 30} onClick={() => setProduct({ ...product, variants: [...product.variants, newVariant()] })}>Add variant</Button></div>
             {product.variants.map((variant, index) => <section key={variant.id} aria-label={`Variant ${index + 1}`} className="space-y-3 rounded-md border border-border-default bg-bg-subtle p-3">
                 <Input label={`Variant ${index + 1} name`} value={variant.label} maxLength={120} placeholder={product.unit === 'count' ? '5-box pack' : '500 ml bottle'} onValueChange={(label) => editVariant(variant.id, { label })} required />
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -67,6 +68,6 @@ export function ProductForm({ data, productId, save, onSaved, onCancel }: {
                 {product.variants.length > 1 && !data.variants.some((existing) => existing.id === variant.id) && <Button type="button" variant="ghost" onClick={() => setProduct({ ...product, variants: product.variants.filter((item) => item.id !== variant.id) })}>Remove variant</Button>}
             </section>)}
         </fieldset>
-        <div className="flex justify-end gap-2">{onCancel && <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Back to cart</Button>}<Button type="submit" isLoading={busy}>{original ? 'Save product' : 'Create product'}</Button></div>
+        <div className="flex justify-end gap-2">{onCancel && <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>{standalone ? 'Cancel' : 'Back to cart'}</Button>}<Button type="submit" isLoading={busy}>{original ? 'Save product' : 'Create product'}</Button></div>
     </form>;
 }

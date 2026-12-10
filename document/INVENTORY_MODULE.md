@@ -4,7 +4,7 @@ PRD: [PRD 016](prd/PRD_016.md). Entry point: `/inventory`. The Inventory parent 
 
 ## Workflow
 
-Create a product with a required category, optional subcategory, and size or pack variants, then receive repeat purchases through **Add stock**. The receiving cart supports several products, editable quantities, per-purchased-unit or line-total MYR prices, and one purchase date. **Add to shelf** confirms the complete receipt. Products can also be created directly inside the cart, which preserves its existing lines.
+**Add product** opens `/inventory/add-product` to create a product with a required category, optional subcategory, and size or pack variants. **Add stock** opens `/inventory/add-stock` with a receiving cart for several products, editable quantities, per-purchased-unit or line-total MYR prices, and one purchase date. A product's own Add stock action preselects it. **Add to shelf** confirms the complete receipt. Save or **Cancel** returns to Inventory or the history page where the form was opened. Products can also be created directly inside the cart, which preserves its existing lines.
 
 **Existing stock** allows unknown purchase dates and prices and individual items already in use, with an optional usage start date. Two five-box tissue packs become ten usable boxes. Opening the outer packaging is not a usage event.
 
@@ -36,9 +36,9 @@ Apply `20261028063403_inventory_product_deletion.sql` before releasing the UI. I
 
 ## Purchase history
 
-Use **Purchase date** to show receipts from one calendar day. It works alongside the **Product** filter. Both selections survive refresh, and **Clear** in the calendar restores all dates, including receipts with an unknown date.
+Use **Search purchases** to find a receipt by its product or variant name, store or order reference. Search works with the **Product** and **Purchase date** filters. The product and date selections survive refresh, and **Clear** in the calendar restores all dates, including receipts with an unknown date.
 
-Receipts start collapsed and show the date, line count and receipt total. When some prices are unknown, the row shows the known total. Select the receipt to reveal its items. Double-click the receipt summary or choose **Edit purchase** in **Purchase actions** to open the editor. When filtered by product, the expanded receipt shows the matching lines, the summary identifies how many lines match, and editing opens the complete receipt.
+Receipts are grouped by purchase date, newest first, with a **Date unknown** group at the end. Receipts from the same day remain separate and appear in the order they were entered, newest first. Each receipt starts collapsed and previews up to three product names and its amount. Search previews the matching products. When some prices are unknown, the row shows the known total. Select the receipt to reveal its items. Double-click the receipt summary or choose **Edit purchase** in **Purchase actions** to open the editor. When filtered by product, the expanded receipt shows the matching items and editing opens the complete receipt.
 
 **Order details** in Add stock and Edit purchase contain optional store, order reference and notes. The receipt summary shows the store and reference, and expanding the receipt reveals its notes. The receiving cart flags the same size or pack already in the draft or recorded within seven days of the selected purchase date. The hint shows the recorded date, quantity and line total. Paid items and freebies can share a receipt, with a zero price for each freebie.
 
