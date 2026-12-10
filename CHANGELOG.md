@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.21.3](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.21.2...idea-dump-v0.21.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **barcode:** enlarge delete button ([90f89e6](https://github.com/Kirbyyy81/idea-dump/commit/90f89e6bdb59a7b7d2b202e0c2017b697672f0f0))
+* **docs:** introduce IdeaDump to newcomers ([db08528](https://github.com/Kirbyyy81/idea-dump/commit/db085282b8083acb8eb389514861404395769bb7))
+* **docs:** liven up README ([3dd579b](https://github.com/Kirbyyy81/idea-dump/commit/3dd579bb28ce93650ca337e22cff62dcadadbca6))
+* **finance:** recognize Ryt group settlements ([18f4f4f](https://github.com/Kirbyyy81/idea-dump/commit/18f4f4fc5c2ea2cfedd0367cce998c181f846f76))
+* **inventory:** group purchases by date ([3b2ea0c](https://github.com/Kirbyyy81/idea-dump/commit/3b2ea0cb3bcc573257b3efa0b5e14130985370c9))
+* **inventory:** make purchases easier to find ([44e790d](https://github.com/Kirbyyy81/idea-dump/commit/44e790d2eaed6cc231decf1bb071c2fa06b706ef))
+* **inventory:** open dedicated entry pages ([f575367](https://github.com/Kirbyyy81/idea-dump/commit/f57536770524395c8ff23fae46381813952106a7))
+* **log-viewer:** add JSON to TXT ([023622f](https://github.com/Kirbyyy81/idea-dump/commit/023622f681638a25fb36543ba541cc8578738130))
+
 ## [0.21.2](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.21.1...idea-dump-v0.21.2) (2026-12-07)
 
 
