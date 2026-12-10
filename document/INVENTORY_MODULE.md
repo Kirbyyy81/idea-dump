@@ -4,7 +4,7 @@ PRD: [PRD 016](prd/PRD_016.md). Entry point: `/inventory`. The Inventory parent 
 
 ## Workflow
 
-Create a product with a required category, optional subcategory, and size or pack variants, then receive repeat purchases through **Add stock**. The receiving cart supports several products, editable quantities, per-purchased-unit or line-total MYR prices, and one purchase date. **Add to shelf** confirms the complete receipt. Products can also be created directly inside the cart, which preserves its existing lines.
+**Add product** opens `/inventory/add-product` to create a product with a required category, optional subcategory, and size or pack variants. **Add stock** opens `/inventory/add-stock` with a receiving cart for several products, editable quantities, per-purchased-unit or line-total MYR prices, and one purchase date. A product's own Add stock action preselects it. **Add to shelf** confirms the complete receipt. Save or **Cancel** returns to Inventory or the history page where the form was opened. Products can also be created directly inside the cart, which preserves its existing lines.
 
 **Existing stock** allows unknown purchase dates and prices and individual items already in use, with an optional usage start date. Two five-box tissue packs become ten usable boxes. Opening the outer packaging is not a usage event.
 

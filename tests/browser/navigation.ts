@@ -6,13 +6,18 @@ const subscribeQuery = (callback: () => void) => {
     window.addEventListener('popstate', callback);
     return () => { window.removeEventListener('test-query-change', callback); window.removeEventListener('popstate', callback); };
 };
+const changesInventoryPage = (href: string) => window.location.pathname.startsWith('/inventory')
+    && new URL(href, window.location.origin).pathname !== window.location.pathname;
 const router = {
     refresh: () => window.dispatchEvent(new Event('test-router-refresh')),
     push: (href: string) => {
-        if (window.location.pathname.startsWith('/film') || (window.location.pathname === '/finance' && href.startsWith('/finance?'))) window.location.assign(href);
+        if (changesInventoryPage(href) || window.location.pathname.startsWith('/film') || (window.location.pathname === '/finance' && href.startsWith('/finance?'))) window.location.assign(href);
         else { window.history.pushState(null, '', href); if (window.location.pathname.startsWith('/inventory')) queryChanged(); }
     },
-    replace: (href: string) => { window.history.replaceState(null, '', href); if (window.location.pathname.startsWith('/inventory')) queryChanged(); },
+    replace: (href: string) => {
+        if (changesInventoryPage(href)) window.location.replace(href);
+        else { window.history.replaceState(null, '', href); if (window.location.pathname.startsWith('/inventory')) queryChanged(); }
+    },
 };
 export const useRouter = () => router;
 export const usePathname = () => window.location.pathname;

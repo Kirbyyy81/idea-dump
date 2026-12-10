@@ -135,7 +135,10 @@ test('shelf totals, compact day estimates and details without embedded histories
 });
 test('receives a multi-item cart and allows retry after a reported failure', async ({ page }) => {
     const state = await setup(page);
-    await page.getByRole('button', { name: 'Add stock', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Add stock', exact: true }).first().click();
+    await expect(page).toHaveURL(/\/inventory\/add-stock$/);
+    await expect(page.getByRole('heading', { name: 'Add stock', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await choose(page, 'Product', 'Tissues');
     await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
     let line = page.getByRole('region', { name: 'Cart item 1' });
@@ -161,7 +164,7 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Cart item 1' })).toBeVisible();
     await page.getByRole('button', { name: 'Add to shelf', exact: true }).click();
-    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page).toHaveURL(/\/inventory$/);
     expect(state.commands).toHaveLength(2);
     expect(state.commands[0]).toEqual(state.commands[1]);
     expect(state.commands[0]).not.toHaveProperty('request_id');
@@ -169,20 +172,58 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
 });
 test('creates a product from the receiving cart and adds existing opened stock', async ({ page }) => {
     const { commands } = await setup(page);
-    await page.getByRole('button', { name: 'Add stock', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Add stock', exact: true }).first().click();
+    await choose(page, 'Product', 'Tissues');
+    await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
     await page.getByRole('button', { name: 'New product', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Add product', exact: true })).toBeFocused();
     await page.getByLabel('Product name').fill('Face cleanser');
     await page.getByLabel('Variant 1 name').fill('150 ml bottle');
     await page.getByLabel('Size per item (ml)').fill('150');
     await page.getByRole('button', { name: 'Create product', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Receive stock', exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Cart item 1' }).getByText('Tissues', { exact: true })).toBeVisible();
     await choose(page, 'Stock source', 'Existing stock');
     await page.getByRole('button', { name: 'Clear purchase date' }).click();
     await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
-    await page.getByLabel('Items already in use').fill('1');
+    await page.getByRole('region', { name: 'Cart item 2' }).getByLabel('Items already in use').fill('1');
     await page.getByRole('button', { name: 'Add to shelf', exact: true }).click();
-    await expect(page.getByRole('dialog')).not.toBeVisible();
-    expect(commands[1]).toMatchObject({ action: 'receive', payload: { kind: 'existing', purchased_on: null, lines: [{ price: null, in_use_quantity: 1, started_on: null }] } });
+    await expect(page).toHaveURL(/\/inventory$/);
+    expect(commands[1]).toMatchObject({ action: 'receive', payload: { kind: 'existing', purchased_on: null,
+        lines: [{ variant_id: id.tissuePack, in_use_quantity: 0 }, { price: null, in_use_quantity: 1, started_on: null }] } });
+});
+
+test('opens creation pages, returns to the source, and saves a product on its own page', async ({ page }) => {
+    const { commands } = await setup(page);
+    await page.goto(`/inventory/purchases?product=${id.shampoo}&date=2026-10-01`);
+    const filteredPurchases = page.url();
+    await page.getByRole('link', { name: 'Add stock', exact: true }).click();
+    await expect(page).toHaveURL(/\/inventory\/add-stock\?/);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page).toHaveURL(filteredPurchases);
+
+    await page.getByRole('link', { name: 'Inventory', exact: true }).click();
+    const shampoo = page.getByRole('row', { name: 'Dove Shampoo', exact: true });
+    await shampoo.getByRole('button', { name: 'Dove Shampoo actions' }).click();
+    await page.getByRole('menuitem', { name: 'Add stock', exact: true }).click();
+    await expect(page).toHaveURL(`/inventory/add-stock?product=${id.shampoo}`);
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Dove Shampoo');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/inventory$/);
+
+    await page.getByRole('link', { name: 'Add product', exact: true }).click();
+    await expect(page).toHaveURL(/\/inventory\/add-product$/);
+    await expect(page.getByRole('heading', { name: 'Add product', exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByLabel('Product name').fill('Face cleanser');
+    await page.getByLabel('Variant 1 name').fill('150 ml bottle');
+    await page.getByLabel('Size per item (ml)').fill('150');
+    await page.getByRole('button', { name: 'Create product', exact: true }).click();
+    await expect(page).toHaveURL(/\/inventory$/);
+    await expect(page.getByRole('row', { name: 'Face cleanser', exact: true })).toBeVisible();
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toMatchObject({ action: 'save_product', payload: { name: 'Face cleanser' } });
 });
 test('starts a box rather than a multipack and finishes it through usage history', async ({ page }) => {
     const { commands } = await setup(page);
@@ -330,13 +371,13 @@ test('records order details and permits a freebie despite a recent variant match
     await page.clock.setFixedTime(new Date('2026-10-02T12:00:00+08:00'));
     const { commands } = await setup(page);
     await page.getByRole('link', { name: 'Purchases', exact: true }).click();
-    await page.getByRole('button', { name: 'Add stock', exact: true }).click();
-    const receiptForm = page.getByRole('dialog', { name: 'Receive stock', exact: true });
+    await page.getByRole('link', { name: 'Add stock', exact: true }).click();
+    const receiptForm = page.getByRole('main');
     await receiptForm.getByText('Order details', { exact: true }).click();
     await receiptForm.getByLabel('Store name').fill('Shopee');
     await receiptForm.getByLabel('Order reference').fill('SP-001');
     await receiptForm.getByLabel('Notes').fill('Included a free sample.');
-    await choose(page, 'Product', 'Dove Shampoo', true);
+    await choose(page, 'Product', 'Dove Shampoo');
     await expect(receiptForm.getByRole('status')).toContainText(/Recently received on 1 Oct 2026 · 3 purchased · RM\s*54\.00/);
     await receiptForm.getByRole('button', { name: 'Add to cart', exact: true }).click();
     await expect(receiptForm.getByRole('status')).toContainText('already in the cart');
@@ -478,14 +519,15 @@ test('subcategories can be added, reused, filtered, and cleared', async ({ page 
     await choose(page, 'Category', 'Household');
     await expect(page.getByRole('combobox', { name: 'Subcategory', exact: true })).toHaveText('All subcategories');
     await expect(page.getByRole('row', { name: 'Tissues' })).toBeVisible();
-    await page.getByRole('button', { name: 'Add product', exact: true }).click();
-    await choose(page, 'Subcategory', 'Conditioner', true);
-    await choose(page, 'Category', 'Add category', true);
-    await page.getByRole('dialog').getByRole('textbox', { name: /^Category/ }).fill('Skin Care');
-    await expect(page.getByRole('dialog').getByRole('combobox', { name: 'Subcategory', exact: true })).toHaveText('None');
-    await page.getByRole('dialog').getByRole('combobox', { name: 'Subcategory', exact: true }).click();
+    await page.getByRole('link', { name: 'Add product', exact: true }).click();
+    await choose(page, 'Subcategory', 'Conditioner');
+    await choose(page, 'Category', 'Add category');
+    await page.getByRole('textbox', { name: /^Category/ }).fill('Skin Care');
+    await expect(page.getByRole('combobox', { name: 'Subcategory', exact: true })).toHaveText('None');
+    await page.getByRole('combobox', { name: 'Subcategory', exact: true }).click();
     await expect(page.getByRole('option', { name: 'Conditioner', exact: true })).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page).toHaveURL(/\/inventory$/);
     await page.keyboard.press('Escape');
     await choose(page, 'Category', 'Hair Care');
     await page.getByRole('button', { name: 'Dove Shampoo', exact: true }).click();
@@ -660,7 +702,7 @@ test('product More menu requires confirmation, supports cancellation and deletes
     await expect(row).toHaveCount(0);
     await expect(page.getByRole('row', { name: 'Tissues', exact: true })).toBeVisible();
     await expect(page.getByRole('alert')).toHaveText('Product deleted.');
-    await expect(page.getByRole('button', { name: 'Add product', exact: true })).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Add product', exact: true })).toBeFocused();
     expect(commands).toEqual([{ action: 'delete_product', payload: { id: id.shampoo, revision: 1 } }]);
     await page.goto('/inventory/purchases');
     await page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ }).click();
@@ -737,12 +779,12 @@ test('chosen reference survives a new free purchase and reload, and remains expl
     await page.keyboard.press('Escape');
     await expect(row.getByText(/RM\s*15\.00 \/ bottle/)).toBeVisible();
     await expect(row.getByText(/Dove Shampoo.*500 ml bottle.*500 ml/)).toBeVisible();
-    await page.getByRole('button', { name: 'Add stock', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Add stock', exact: true }).first().click();
     await choose(page, 'Product', 'Dove Shampoo');
     await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
     await page.getByRole('region', { name: 'Cart item 1' }).getByLabel('Price (RM)', { exact: true }).fill('0');
     await page.getByRole('button', { name: 'Add to shelf', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/inventory$/);
     await expect(row.getByText('1,750 ml', { exact: true })).toBeVisible();
     await expect(row.getByText(/RM\s*15\.00 \/ bottle/)).toBeVisible();
     expect(commands).toHaveLength(1);

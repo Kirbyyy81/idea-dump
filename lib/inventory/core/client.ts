@@ -4,6 +4,10 @@ import type { InventoryMutation } from '@/lib/types';
 
 export type InventoryCommand = InventoryMutation;
 export type InventorySave = (mutation: InventoryMutation) => Promise<{ id: string }>;
+export const inventoryMutationOptions = (mutation: InventoryMutation): RequestInit => ({
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mutation),
+});
+
 export async function inventoryRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 30000);
