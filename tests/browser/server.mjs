@@ -62,7 +62,7 @@ const server = createServer(async (request, response) => {
     } else {
         response.setHeader('Content-Type', 'text/html');
         const documentation = url.pathname.startsWith('/documentation');
-        const app = url.pathname.startsWith('/film') ? 'film-app' : url.pathname === '/log-viewer/barcode-generator' ? 'barcode-app' : documentation ? 'documentation-app' : url.pathname === '/log-viewer' ? 'log-viewer-app' : url.pathname.startsWith('/inventory') ? 'inventory-app': 'app';
+        const app = url.pathname.startsWith('/film') ? 'film-app' : ['/log-viewer/barcode-generator', '/log-viewer/json-to-txt'].includes(url.pathname) ? 'barcode-app' : documentation ? 'documentation-app' : url.pathname === '/log-viewer' ? 'log-viewer-app' : url.pathname.startsWith('/inventory') ? 'inventory-app': 'app';
         response.end(`<!doctype html><html lang="en" style="--font-sans:Arial,sans-serif"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css">${documentation ? '<link rel="stylesheet" href="/documentation-app.css">' : ''}<title>${documentation ? 'Documentation' : app === 'log-viewer-app' ? 'Log Viewer' : 'Budget'} UI test</title></head><body><div id="root"></div><script src="/${app}.js"></script></body></html>`);
     }
 });

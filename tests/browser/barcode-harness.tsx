@@ -7,6 +7,8 @@ import BarcodeGeneratorPage from '@/app/log-viewer/barcode-generator/page';
 import { AppShell } from '@/components/organisms/AppShell';
 import { changeTestSession } from './barcode-auth';
 
+import JsonToTxtPage from '@/app/log-viewer/json-to-txt/page';
+
 function Harness() {
     const [user, setUser] = useState('browser-user');
     const [visible, setVisible] = useState(true);
@@ -20,7 +22,7 @@ function Harness() {
             <button onClick={() => changeTestSession(null)}>Test sign out</button>
             <button onClick={() => { changeTestSession('another-user'); setUser('another-user'); }}>Test account switch</button>
         </div>
-        <AppShell persistent>{visible && <BarcodeGeneratorPage />}</AppShell>
+        <AppShell persistent>{visible && (location.pathname.endsWith('/json-to-txt') ? <JsonToTxtPage /> : <BarcodeGeneratorPage />)}</AppShell>
     </BarcodeSessionProvider></AccessProvider>;
 }
 createRoot(document.getElementById('root')!).render(<Harness />);

@@ -17,6 +17,7 @@ import {
     ChevronRight,
     ClipboardCheck,
     ClipboardList,
+    FileJson,
     FilePenLine,
     FileSearch,
     Files,
@@ -413,6 +414,12 @@ export function Sidebar({ projects, collapsed = false, className, onToggleCollap
                                     icon: <Barcode size={14} />,
                                     isActive: isExactPath(pathname, '/log-viewer/barcode-generator'),
                                     label: 'Barcode Generator',
+                                })}
+                                {renderSubItem({
+                                    href: '/log-viewer/json-to-txt',
+                                    icon: <FileJson size={14} />,
+                                    isActive: isExactPath(pathname, '/log-viewer/json-to-txt'),
+                                    label: 'JSON to TXT',
                                 })}
                             </div>,
                         })}</div>;
