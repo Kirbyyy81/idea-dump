@@ -16,28 +16,32 @@ data class SettingsSnapshot(
 class CompanionSettings(private val context: Context) {
     companion object {
         const val RYT = "my.rytbank.app"
-        const val TNG = "my.com.tngdigital.ewallet"
-        const val UOB = "com.uob.mightymy"
-        val packages = linkedMapOf(RYT to "Ryt", TNG to "TNG", UOB to "UOB")
+        private const val SOURCE_PREFIX = "source."
         private val lyrics = booleanPreferencesKey("lyrics")
         private val finance = booleanPreferencesKey("finance")
         private val offset = intPreferencesKey("offset_ms")
     }
     val flow = context.companionPreferences.data.map { data ->
-        SettingsSnapshot(data[lyrics] ?: false, data[finance] ?: false, data[offset] ?: 0,
-            packages.keys.filter { it != UOB }.mapNotNull { pkg -> data[stringPreferencesKey("source.$pkg")]?.let { pkg to it } }.toMap())
+        val mappings = data.asMap().mapNotNull { (key, value) ->
+            if (key.name.startsWith(SOURCE_PREFIX) && value is String) key.name.removePrefix(SOURCE_PREFIX) to value
+            else null
+        }.toMap()
+        SettingsSnapshot(data[lyrics] ?: false, data[finance] ?: false, data[offset] ?: 0, mappings)
     }
     suspend fun lyrics(enabled: Boolean) { context.companionPreferences.edit { it[lyrics] = enabled } }
     suspend fun finance(enabled: Boolean) { context.companionPreferences.edit { it[finance] = enabled } }
     suspend fun offset(value: Int) { context.companionPreferences.edit { it[offset] = value.coerceIn(-5000,5000) / 100 * 100 } }
     suspend fun mapSource(pkg: String, sourceId: String?) {
-        require(pkg in packages && pkg != UOB)
+        val key = stringPreferencesKey(SOURCE_PREFIX + pkg)
         context.companionPreferences.edit {
-            if (sourceId == null) it.remove(stringPreferencesKey("source.$pkg"))
-            else it[stringPreferencesKey("source.$pkg")] = sourceId
+            if (sourceId == null) it.remove(key)
+            else it[key] = sourceId
         }
     }
     suspend fun clearMappings() {
-        context.companionPreferences.edit { data -> packages.keys.forEach { data.remove(stringPreferencesKey("source.$it")) }; data[finance] = false }
+        context.companionPreferences.edit { data ->
+            data.asMap().keys.filter { it.name.startsWith(SOURCE_PREFIX) }.forEach { data.remove(it) }
+            data[finance] = false
+        }
     }
 }

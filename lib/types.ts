@@ -1534,7 +1534,7 @@ export type BuildTransactionsOptions = {
 export interface FinanceNotificationEventInput {
     client_event_id: string;
     source_id: string;
-    source_package: 'my.rytbank.app' | 'my.com.tngdigital.ewallet' | 'com.uob.mightymy';
+    source_package: string;
     captured_at: string;
     notification_key_hash: string;
     notification: { title: string | null; text: string; subtext: string | null; posted_at: string };

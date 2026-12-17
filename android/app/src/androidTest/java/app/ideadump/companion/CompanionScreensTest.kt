@@ -8,12 +8,11 @@ import org.junit.Test
 
 class CompanionScreensTest {
     @get:Rule val compose=createAndroidComposeRule<MainActivity>()
-    @Test fun financeIsOptInUobIsDisabledAndOffsetControlsPersist() {
+    @Test fun financeRequiresPairingAndOffsetControlsPersist() {
         val app=compose.activity.application as CompanionApplication
         runBlocking { app.settings.offset(0);app.settings.finance(false) }
         compose.onNodeWithText("Finance").performClick()
-        compose.onNodeWithText("Awaiting notification sample").assertExists()
-        compose.onNodeWithContentDescription("UOB notification capture").assertIsNotEnabled()
+        compose.onNodeWithText("Link an app").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Capture notifications").assertIsOff()
         compose.onNodeWithText("Lyrics").performClick()
         compose.onNodeWithText("Earlier").performScrollTo().performClick()

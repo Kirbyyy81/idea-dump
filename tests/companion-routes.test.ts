@@ -33,8 +33,14 @@ describe('companion notification route', () => {
         expect((await POST(request(body))).status).toBe(401);
         expect(mocks.accept).not.toHaveBeenCalled();
     });
-    it('rejects unsupported UOB and malformed amounts payload shapes at the boundary', async () => {
-        expect((await POST(request({ ...body, source_package: 'com.uob.mightymy' }))).status).toBe(400);
+    it('accepts a linked installed app under the verified device and owner', async () => {
+        expect((await POST(request({ ...body, source_package: 'my.example.Wallet_2' }))).status).toBe(200);
+        expect(mocks.accept).toHaveBeenCalledWith('verified-owner', 'verified-device', expect.objectContaining({
+            source_id: body.source_id, source_package: 'my.example.Wallet_2',
+        }));
+    });
+    it('rejects malformed app identifiers and notification payloads at the boundary', async () => {
+        expect((await POST(request({ ...body, source_package: 'com..wallet' }))).status).toBe(400);
         expect((await POST(request({ ...body, notification: 'untrusted text' }))).status).toBe(400);
         expect(mocks.accept).not.toHaveBeenCalled();
     });
