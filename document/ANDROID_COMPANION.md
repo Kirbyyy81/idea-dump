@@ -47,7 +47,7 @@ The Android app refreshes sources when the Finance tab opens or resumes. **Link 
 }
 ```
 
-Ryt's package is `my.rytbank.app`. Both the Android app and the server filter sensitive or unrelated content. Eligible notifications from a linked app with an unfamiliar format can reach Finance Review, and a reviewed format can be learned for that source and package. Apply `20261217104121_finance_companion_installed_apps.sql` before deploying a server and APK that support installed app linking. Starter patterns are stored centrally in the database and have anonymized regression fixtures:
+Ryt's package is `my.rytbank.app`. Both the Android app and the server filter sensitive or unrelated content. Eligible notifications from a linked app with an unfamiliar format can reach Finance Review, and a reviewed format can be learned for that source and package. Apply `20261217104843_finance_companion_installed_apps.sql` before deploying a server and APK that support installed app linking. Starter patterns are stored centrally in the database and have anonymized regression fixtures:
 
 - TNG: `PERSON has transferred RM X.XX to you. Tap here to check the transaction details` suggests income and the sender.
 - TNG: `RM X.XX has been successfully transferred to PERSON.` suggests an expense and the recipient.
