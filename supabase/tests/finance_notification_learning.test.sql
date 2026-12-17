@@ -122,6 +122,23 @@ begin
  perform public.finance_confirm_notification_v1(u,c,md5('309')||md5('309'),args,null);
  perform pg_temp.check_companion((select count(*)=200 from public.finance_notification_patterns where user_id=u and source_id=s),'confirmation without a pattern remains supported');
 
+ -- A newly linked app uses the same reviewed capture and package-scoped learning path.
+ s:='21000000-0000-4000-8000-000000000013';
+ r:=public.finance_accept_notification_v2(u,'21000000-0000-4000-8000-000000000021',
+   pg_temp.notification_event(310)||jsonb_build_object('source_package','my.example.Wallet_2','source_id',s),
+   md5('310')||md5('310'),jsonb_set(pg_temp.notification_parse() #- '{payload,direction}','{payload,source_id}',to_jsonb(s)));
+ c:=(r->>'candidate_id')::uuid; i:=(r->>'intake_item_id')::uuid;
+ perform pg_temp.check_companion(c is not null and r->>'status'='review','linked app with no known direction goes to review');
+ perform public.finance_confirm_notification_v1(u,c,md5('310')||md5('310'),args||jsonb_build_object('p_source_id',s),
+   config||'{"format_key":"learned-custom-app"}');
+ perform pg_temp.check_companion(exists(select 1 from public.finance_notification_patterns
+   where user_id=u and source_id=s and source_package='my.example.Wallet_2' and format_key='learned-custom-app'),'learning retains installed app identity');
+ perform pg_temp.check_companion((select body is null from public.finance_notification_events where intake_item_id=i),'linked app review removes raw text on confirmation');
+ begin
+  perform public.finance_accept_notification_v2(u,'21000000-0000-4000-8000-000000000021',
+    pg_temp.notification_event(311)||'{"source_package":"*"}',md5('311')||md5('311'),pg_temp.notification_parse());
+  raise exception 'wildcard package accepted for a captured event';
+ exception when check_violation then null; end;
 end $$;
 reset role;
 select pg_temp.check_companion(not has_table_privilege('authenticated','public.finance_notification_patterns','SELECT'),'browser cannot read patterns directly');

@@ -77,6 +77,7 @@ class FinanceController(
         vault.write("pairing",null)
         val mismatch=queue.dao().foreignCount(user)>0
         state.update { it.copy(connected=true,userId=user,pairingCode=null,pairingUri=null,
+            sources=if(it.userId==user) it.sources else emptyList(),
             message=if(mismatch) "Queued events belong to another account. Reconnect that account or discard them." else "Connected. Choose apps and sources before enabling capture.") }
         true
     }
@@ -88,7 +89,7 @@ class FinanceController(
         val device=credential() ?: return
         val result=api.request("/api/companion/finance-sources",token=device.token).getJSONArray("data")
         val sources=(0 until result.length()).map { result.getJSONObject(it).let { item -> FinanceSource(item.getString("id"),item.getString("name")) } }
-        state.update { it.copy(sources=sources) }
+        state.update { if(it.connected && it.userId==device.userId) it.copy(sources=sources) else it }
     }
     suspend fun setEnabled(enabled: Boolean) {
         if(enabled) {
@@ -102,10 +103,10 @@ class FinanceController(
         state.update { it.copy(message=if(enabled) "Capture enabled" else "Capture and uploads paused") }
     }
     suspend fun capture(pkg: String,key: String,postedAt: Long,title: String?,body: String,subtext: String?,summary: Boolean) {
-        if(!NotificationFilter.accepts(pkg,title,body,subtext,summary)) return
         val config=settings.flow.first()
         if(!config.financeEnabled) return
         val source=config.mappings[pkg] ?: return
+        if(!NotificationFilter.accepts(pkg,title,body,subtext,summary)) return
         val device=credential() ?: return
         if(queue.dao().foreignCount(device.userId)>0) return
         val eventId=NotificationFilter.eventId(pkg,key,postedAt)
