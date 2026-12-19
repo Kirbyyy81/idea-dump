@@ -87,6 +87,36 @@ test('ledger three-dot menu still offers editing and deletion without double-cli
     await expect(page).toHaveURL(`/finance/transactions/edit?id=${tagTransactions[0].id}`);
 });
 
+test('transaction editor fits a laptop beside the sidebar and stacks on narrow screens', async ({ page }, info) => {
+    const desktop = info.project.name === 'desktop';
+    await page.setViewportSize(desktop ? { width: 1280, height: 720 } : { width: 330, height: 700 });
+    const transaction = { ...tagTransactions[1], merchant: 'PINDUODUO', amount: 4.31, category_id: 'shopping' };
+    await page.addInitScript(value => { Object.assign(window, { transactionInitial: [value] }); }, transaction);
+    await page.route('**/api/finance/reference-data', route => route.fulfill({ json: { data: {
+        sources: [{ id: transaction.source_id, name: 'TnG' }], categories: [{ id: 'shopping', name: 'Shopping' }], tags: [],
+    } } }));
+    await page.goto('/finance/transactions/edit?id=' + transaction.id);
+    // The browser fixture omits the app shell. Reserve its expanded sidebar and outer padding.
+    if (desktop) await page.addStyleTag({ content: 'body { padding: 26px 26px 26px 262px; }' });
+    const save = page.getByRole('button', { name: 'Save changes' });
+    await expect(save).toBeVisible();
+    const direction = (await page.locator('#edit-direction').boundingBox())!;
+    const source = (await page.locator('#edit-source').boundingBox())!;
+    if (desktop) {
+        expect(source.y).toBeCloseTo(direction.y);
+        expect((await page.locator('#edit-notes').boundingBox())!.width).toBeGreaterThan(800);
+        await expect(save).toBeInViewport({ ratio: 1 });
+        expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+    } else {
+        expect(source.y).toBeGreaterThan(direction.y + direction.height);
+    }
+    await page.screenshot({ path: info.outputPath('transaction-editor.png'), fullPage: true });
+    await page.getByRole('switch', { name: 'Is a payee' }).click();
+    await expect(page.locator('#edit-payee')).toBeVisible();
+    if (desktop) await expect(save).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('Enter in transaction notes validates and saves, and Shift+Enter adds a line', async ({ page }) => {
     const transaction = tagTransactions[0];
     let saved: unknown;
