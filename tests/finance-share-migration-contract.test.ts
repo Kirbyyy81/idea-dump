@@ -9,11 +9,11 @@ const sql = fs.readFileSync(path.join(
     'migrations',
     '20260725081908_add_finance_share_batches.sql'
 ), 'utf8');
-const replacementSql = fs.readFileSync(path.join(
+const fifoSql = fs.readFileSync(path.join(
     root,
     'supabase',
     'migrations',
-    '20260727030628_replace_active_finance_share_batch.sql'
+    '20261219145624_finance_screenshot_fifo.sql'
 ), 'utf8');
 const queuePermissionsSql = fs.readFileSync(path.join(
     root,
@@ -28,18 +28,6 @@ function functionBody(name: string) {
     const end = sql.indexOf('\n$function$;', start);
     expect(end, `Unterminated function ${name}`).not.toBe(-1);
     return sql.slice(start, end);
-}
-
-function replacementFunctionBody(name: string) {
-    const functionPattern = new RegExp(
-        `create or replace function ${name.replaceAll('.', '\\.') }\\(`
-    );
-    const match = functionPattern.exec(replacementSql);
-    expect(match, `Missing replacement function ${name}`).not.toBeNull();
-    const start = match?.index ?? -1;
-    const end = replacementSql.indexOf('\n$function$;', start);
-    expect(end, `Unterminated replacement function ${name}`).not.toBe(-1);
-    return replacementSql.slice(start, end);
 }
 
 describe('Finance share migration contract', () => {
@@ -143,44 +131,13 @@ describe('Finance share migration contract', () => {
         );
     });
 
-    it('replaces active batches deterministically', () => {
-        const replacement = replacementFunctionBody(
-            'finance_private.finance_replace_share_work_v1'
-        );
-        const replacementPrepare = replacementFunctionBody(
-            'public.finance_prepare_share_batch_v1'
-        );
-        const replacementActive = replacementFunctionBody(
-            'finance_private.finance_share_active_batch_exists_v1'
-        );
-        const replacementGetActive = replacementFunctionBody(
-            'public.finance_get_active_share_batch_v1'
-        );
-
-        expect(replacement).toMatch(/pgmq\.delete\('finance_share_ocr'/);
-        expect(replacement).toMatch(/'share_batch_replaced'/);
-        expect(replacement).toMatch(/status = 'cleaning_up'/);
-        expect(replacement).toMatch(/processing_lease_expires_at = null/);
-        expect(replacement).toMatch(/candidate_row\.status = 'accepted'/);
-        expect(replacement).toMatch(/candidate_row\.status = 'pending'/);
-        expect(replacement).toMatch(
-            /cleanup_lease_expires_at = replacement_now - interval '1 second'/
-        );
-        expect(replacementPrepare).toMatch(
-            /perform finance_private\.finance_replace_share_work_v1\(p_user_id\)/
-        );
-        expect(replacementPrepare).not.toMatch(
-            /FINANCE_SHARE_(?:ACTIVE_BATCH_EXISTS|UPLOAD_IN_PROGRESS)/
-        );
-        expect(replacementActive).toMatch(/batches\.status in \('queued', 'processing'\)/);
-        expect(replacementGetActive).toMatch(/batches\.status in \('queued', 'processing'\)/);
-        expect(fs.readFileSync(path.join(
-            root,
-            'lib',
-            'finance',
-            'share',
-            'server.ts'
-        ), 'utf8')).not.toMatch(/requires a product decision/);
+    it('preserves previous work and dispatches only the oldest unfinished batch', () => {
+        expect(fifoSql).not.toMatch(/perform finance_private\.finance_replace_share_work_v1|FINANCE_SHARE_ACTIVE_BATCH_EXISTS/);
+        expect(fifoSql).toContain('finished_at is null order by queue_position limit 1');
+        expect(fifoSql).toContain('if head.dispatched then return false');
+        expect(fifoSql).toContain('finance_finish_share_head after update of status');
+        expect(fifoSql).toContain('finance_share_commit_exists_v1(p_user_id, p_batch_id, p_reservation_id)');
+        expect(fifoSql).toContain('finance_share_queue enable row level security');
     });
 
     it('keeps queue tables service-role only', () => {

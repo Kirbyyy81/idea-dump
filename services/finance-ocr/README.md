@@ -23,6 +23,7 @@ The service uses two isolated clients:
 Required service-only functions:
 
 - `finance_user_can_access_module_v1`
+- `finance_begin_direct_ocr_v1` and `finance_end_direct_ocr_v1` (deploy `20261219145624_finance_screenshot_fifo.sql` before this service)
 - `finance_begin_screenshot_intake_v2`
 - `finance_finalize_screenshot_intake_v2`
 - `finance_fail_screenshot_intake_v2`
@@ -76,7 +77,8 @@ The Render build runs from the repository root because the bundle imports the sh
 - Accepted input: PNG, JPEG, or WebP; maximum 4 MB by default.
 - Magic bytes must match the declared MIME type.
 - Sharp fully decodes the image under dimension and pixel limits before OCR.
-- Direct and queued work share one OCR slot. A second simultaneous direct request receives `503` and `Retry-After`; the queue consumer claims one item only after the slot is available.
+- Direct and queued work share one OCR slot. Existing work for the same account returns `409 finance_queue_active` before direct OCR starts, allowing the browser to queue the screenshot. An occupied worker for a different account still returns `503` and `Retry-After`. New batch commits wait for an earlier direct request to release its account lease.
+- PostgreSQL sends only the first unfinished batch per account to PGMQ and promotes the next batch on the final outcome. The consumer can start another claim while previous temporary objects are being deleted.
 - Per-user request limits return `429` and `Retry-After`.
 - Worker failures terminate and clear the cached worker so a later warm/request can initialize a fresh worker.
 - Logs contain request IDs, safe stage/code data, intake and transient identifiers, durations, and recovery state-not screenshots, Storage paths, tokens, API keys, signed URLs, or OCR text.

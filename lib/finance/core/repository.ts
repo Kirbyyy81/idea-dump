@@ -1,3 +1,4 @@
+import type { FinancePayeeCategoryUpdate, FinanceScreenshotReviewInput } from '@/lib/types';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { FinanceCategory, FinanceSplitAllocation, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
@@ -176,6 +177,11 @@ export async function listRuntimeFinanceSourceTemplates(userId: string) {
         .order('activated_at')
         .order('id')
         .limit(40);
+}
+
+export async function getScreenshotReviewSuggestions(input: FinanceScreenshotReviewInput): Promise<unknown> {
+    const { data, error } = await createAdminClient().rpc('finance_screenshot_review_suggestions', input);
+    return error ? null : data;
 }
 
 export async function listRuntimeFinanceFieldTemplates(userId: string) {
@@ -453,6 +459,13 @@ export function autoConfirmFinanceScreenshot(userId: string, candidateId: string
     });
 }
 
+export function financePayeeCategorySettings(userId: string, input?: FinancePayeeCategoryUpdate) {
+    return createAdminClient().rpc('finance_payee_category_settings', {
+        p_user_id: userId, p_payee_id: input?.payee_id ?? null,
+        p_direction: input?.direction ?? null, p_category_id: input?.category_id ?? null,
+    });
+}
+
 export function financeCategoryMemorySettings(userId: string, input: {
     action: 'list' | 'set' | 'forget'; id?: string; categoryId?: string | null; active?: boolean;
 }) {
@@ -692,12 +705,23 @@ export async function commitFinanceShareBatch(
     });
 }
 
-export async function getOwnedActiveFinanceShareBatch(userId: string) {
-    const { data, error } = await createAdminClient().rpc('finance_get_active_share_batch_v1', {
+export async function getOwnedActiveFinanceShareBatches(userId: string) {
+    const { data, error } = await createAdminClient().rpc('finance_get_share_queue_v1', {
         p_user_id: userId,
     });
     if (error) throw error;
-    return data && typeof data === 'object' ? data as Record<string, unknown> : null;
+    if (!Array.isArray(data)) throw new Error('Invalid Finance queue');
+    return data as unknown[];
+}
+
+export async function hasFinanceShareCommit(userId: string, batchId: string, reservationId: string) {
+    const { data, error } = await createAdminClient().rpc('finance_share_commit_exists_v1', {
+        p_user_id: userId,
+        p_batch_id: batchId,
+        p_reservation_id: reservationId,
+    });
+    if (error) throw error;
+    return data === true;
 }
 
 function financeDateWithOffset(value: string, offset: number) {

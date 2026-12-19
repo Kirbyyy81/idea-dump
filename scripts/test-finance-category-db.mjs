@@ -159,27 +159,62 @@ try {
     assert.equal((await candidate(payload({ category_id: gifts, payee_name: 'Alex' }), 'notification')).payload.category_id, gifts, 'manual category wins over Food');
     const corrected = await confirm(payee, gifts);
     assert.equal(corrected.confirmed, true);
-    const payeeScreenshot = await candidate(payload({ merchant: null, payee_name: 'Alex' }));
-    assert.equal(payeeScreenshot.payload.category_id, gifts, 'notification correction teaches screenshot payee identity');
-    assert.equal((await automatic(payeeScreenshot)).confirmed, true, 'learned payee screenshot confirms automatically');
-    const payeeMemory = (await memories()).find(m => m.party_kind === 'payee');
-    await memoryAction(payeeMemory, 'set', null, false);
-    assert.equal((await candidate(payload({ merchant: null, payee_name: 'Alex' }), 'notification')).payload.category_id, null, 'disabled payee memory is not hidden by Food');
-    await memoryAction(payeeMemory, 'set', null, true);
-    const payeeId = corrected.transaction.payee_id;
-    await query("update public.dim_finance_payees set name='Alex Renamed',normalized_name=finance_private.finance_normalize_payee_key('Alex Renamed') where id=$1", [payeeId]);
-    assert.equal((await candidate(payload({ merchant: null, payee_name: 'Alex Renamed' }))).payload.category_id, gifts, 'saved payee identity survives rename');
-    assert.equal((await memories()).find(m => m.id === payeeMemory.id).party_name, 'Alex Renamed');
-
-    // Ledger category edits teach the same shared mapping and replace one vote.
     const tx = corrected.transaction;
+    const payeeId = tx.payee_id;
+    const mapping = (direction = null, category = null, user = owner) =>
+        scalar('select public.finance_payee_category_settings($1,$2,$3,$4) as data', [user, direction ? payeeId : null, direction, category]);
+    const screenshot = (changes = {}) => candidate(payload({ merchant: null, payee_name: 'Alex', ...changes }));
+    const notice = (changes = {}) => candidate(payload({ merchant: null, payee_name: 'Alex', ...changes }), 'notification');
+    assert.equal((await screenshot()).payload.category_id, null, 'payee correction never trains screenshot classification');
+    assert.equal((await notice()).payload.category_id, food, 'individual corrections do not replace Food');
+    assert.equal((await query("select count(*)::int as n from public.finance_category_memories where user_id=$1 and party_kind='payee'", [owner]))[0].n, 0);
+    assert.equal((await mapping()).find(p => p.id === payeeId).expense, null, 'can map a payee without evidence');
+
+    // Simulate a payee with evidence from before the upgrade. It must remain inert.
+    const legacy = (await query("insert into public.finance_category_memories(user_id,party_kind,party_key,party_name,payee_id,direction) values($1,'payee','id:'||$2::text,'Alex',$2::uuid,'expense') returning id", [owner, payeeId]))[0];
+    await query('insert into public.finance_category_evidence(transaction_id,user_id,memory_id,category_id) values($1,$2,$3,$4)', [tx.id,owner,legacy.id,gifts]);
+    assert.equal((await memories()).some(m => m.party_kind === 'payee'), false);
+    assert.equal((await screenshot()).payload.category_id, null);
+    assert.equal((await notice()).payload.category_id, food);
+    assert.equal(await scalar("select finance_private.category_assignment_current($1,$2,'screenshot') as data",
+        [owner,{ ...payee.payload,category_id:gifts,category_assignment:{ origin:'learned', memory_id:legacy.id, revision:2,status:'applied' } }]), false);
+    for (const [action,code] of [
+        [() => memoryAction(legacy,'set',gifts),'P0002'],
+        [() => mapping('expense',gifts,other),'P0002'],
+        [() => mapping('expense',randomUUID()),'22023'],
+        [() => mapping('invalid',gifts),'22023'],
+    ]) {
+        await db.exec('savepoint invalid_mapping');
+        await assert.rejects(action, e => e.code === code);
+        await db.exec('rollback to savepoint invalid_mapping');
+    }
+    assert.equal((await mapping('expense', gifts)).find(p => p.id === payeeId).expense, gifts);
+    const mapped = await screenshot({ payee_id: payeeId });
+    assert.equal(mapped.payload.category_assignment.origin, 'payee_mapping');
+    assert.equal(mapped.payload.category_id, gifts);
+    assert.equal((await automatic(mapped)).confirmed, true, 'explicit mapping can confirm a screenshot');
+    assert.equal((await notice({ direction: 'income' })).payload.category_id, null);
+    assert.equal((await notice({ category_id: dining })).payload.category_id, dining, 'existing manual rule takes precedence');
+    await mapping('income',dining);
+    assert.equal((await notice({ direction: 'income' })).payload.category_id, dining);
+    const staleMapping = await screenshot();
+    await mapping('expense',dining);
+    assert.equal((await automatic(staleMapping)).confirmed, false, 'stale mapping cannot authorize confirmation');
+    await query("update public.dim_finance_payees set name='Alex Renamed',normalized_name=finance_private.finance_normalize_payee_key('Alex Renamed') where id=$1", [payeeId]);
+    const renamed = { payee_name: 'Alex Renamed' };
+    assert.equal((await screenshot(renamed)).payload.category_id,dining);
+    await confirm(await screenshot(renamed),gifts);
+    assert.equal((await notice(renamed)).payload.category_id,dining,'a one-off exception does not overwrite the mapping');
+    await mapping('expense',null);
+    assert.equal((await notice(renamed)).payload.category_id, food, 'clearing restores Food without reviving old evidence');
+    assert.equal((await screenshot(renamed)).payload.category_id, null);
+    assert.equal((await screenshot({ ...renamed, direction:'income' })).payload.category_id,dining);
     await scalar('select to_jsonb(public.finance_update_transaction_v3($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)) as data',
         [owner, tx.id, tx.source_id, dining, tx.direction, tx.amount, tx.merchant, 'Alex Renamed', tx.transaction_date, tx.notes, tx.currency, tx.reference_number]);
-    assert.equal((await candidate(payload({ merchant: null, payee_name: 'Alex Renamed' }), 'notification')).payload.category_id, dining);
-    const memoryBefore = (await memories()).find(m => m.id === payeeMemory.id);
-    assert.equal(memoryBefore.evidence_count, 1, 'editing the same transaction replaces its evidence');
+    assert.equal((await notice(renamed)).payload.category_id,food,'ledger edits do not teach payee categories');
+    assert.equal((await query('select count(*)::int as n from public.finance_category_evidence where transaction_id=$1',[tx.id]))[0].n,0);
     await scalar('select public.finance_delete_transaction($1,$2) as data', [owner, tx.id]);
-    assert.equal((await candidate(payload({ merchant: null, payee_name: 'Alex Renamed' }))).payload.category_id, null, 'deleted transaction cannot support a learned category');
+    assert.equal((await screenshot({ ...renamed, direction:'income' })).payload.category_id,dining,'manual mapping survives deletion');
 
     const direct = await finalization(payload({ category_id: dining, merchant: 'Direct screenshot' }));
     assert.equal(direct.auto_confirmed, true, 'direct screenshot finalization skips Review with a category');
@@ -214,6 +249,69 @@ try {
     await scalar('select public.finance_set_category_archived($1,$2,false) as data', [owner, food]);
     assert.equal(archivedFood.payload.category_id, food, 'the same owned Food category is reused');
 
+    // Same screenshot layout, two independent accounts and sources. Use real
+    // manual confirmations to exercise evidence, category lookup and the gate.
+    const heading = '< Bonus Details';
+    const reward = { merchant: 'Sample Voucher', direction: 'income' };
+    const original = { merchant: heading, direction: null };
+    const textFor = n => `${heading}\n+m${n}.00\nBonus Reason\nSample Voucher\nRewarded By\nSample Wallet`;
+    const suggest = (text = textFor(99), bank = source, user = owner, format = 'unknown') =>
+        scalar('select public.finance_screenshot_review_suggestions($1,$2,$3,$4,$5,$6) as data',
+            [user, bank, format, text, heading, null]);
+    const teach = async (n, changes = reward, bank = source) => {
+        const item = await finalization(payload({ ...original, source_id: bank, parser_template_baseline: original }), false, { text: textFor(n) });
+        const saved = await confirm(item.candidate, dining, changes);
+        assert.equal(saved.confirmed, true);
+        return saved.transaction.id;
+    };
+    const first = await teach(1);
+    await teach(2);
+    await teach(3, { merchant: 'Other Voucher', direction: 'expense' }, secondSource);
+    assert.deepEqual(await suggest(), {}, 'another source cannot supply the third correction');
+    await teach(4);
+    assert.deepEqual(await suggest(), reward);
+    assert.deepEqual(await suggest(textFor(9).replace('+m', '+n').replace('Bonus Reason', 'BONUS   Reason\n')), reward);
+    assert.deepEqual(await suggest(undefined, secondSource), {});
+    assert.deepEqual(await suggest(undefined, source, other), {});
+    assert.deepEqual(await suggest(undefined, source, owner, 'ryt_shared_v1'), {});
+    assert.deepEqual(await suggest(textFor(6).replace('+m', '-RM')), {});
+    assert.deepEqual(await suggest(textFor(6).replace('Sample Voucher', 'Another Voucher')), {});
+    assert.deepEqual(await suggest(textFor(6).replace('Bonus Reason', 'Different Label')), {});
+    assert.deepEqual(await suggest(textFor(6) + '\nBonus Reason\nOther'), {});
+    await db.exec('savepoint before_cutoff; reset role');
+    await query("insert into finance_private.finance_parser_learning_settings(user_id,eligible_from) values($1,clock_timestamp()+interval '1 day')", [owner]);
+    await db.exec('set role service_role');
+    assert.deepEqual(await suggest(), {}, 'an upload cutoff excludes earlier corrections');
+    await db.exec('rollback to savepoint before_cutoff');
+    const reviewSuggestion = await finalization(payload({ ...reward, parser_template_baseline: original,
+        screenshot_suggestions: ['merchant', 'direction'] }), true, { text: textFor(5) });
+    assert.equal(reviewSuggestion.candidate.payload.category_id, dining);
+    assert.equal(reviewSuggestion.auto_confirmed, false, 'prefilled screenshot requires review even with a category');
+    assert.equal((await automatic(reviewSuggestion.candidate)).confirmed, false);
+    assert.equal((await confirm(reviewSuggestion.candidate, dining)).confirmed, true);
+    await scalar('select public.finance_delete_transaction($1,$2) as data', [owner, first]);
+    assert.deepEqual(await suggest(), {}, 'unchanged suggestions never replace deleted teaching evidence');
+    await teach(6);
+    await teach(7, { ...reward, direction: 'expense' });
+    assert.deepEqual(await suggest(), { merchant: reward.merchant }, 'direction conflict stops direction suggestions');
+    await teach(8, { ...reward, merchant: 'Other Voucher' });
+    assert.deepEqual(await suggest(), {}, 'contradictory merchant suppresses the entire suggestion');
+
+    // A different layout can learn an expense on the other source, even
+    // when the parser already got the merchant right.
+    const purchase = { merchant: 'Local Books', direction: null };
+    const purchaseText = n => `Store name\nLocal Books\n-RM ${n}.00`;
+    for (const n of [11, 12, 13]) {
+        const item = await finalization(payload({ ...purchase, source_id: secondSource, parser_template_baseline: purchase }),
+            false, { text: purchaseText(n) });
+        assert.equal((await confirm(item.candidate, gifts, { direction: 'expense' })).confirmed, true);
+    }
+    const expenseSuggestion = bank => scalar('select public.finance_screenshot_review_suggestions($1,$2,$3,$4,$5,$6) as data',
+        [owner, bank, 'unknown', purchaseText(14), purchase.merchant, null]);
+    assert.deepEqual(await expenseSuggestion(secondSource), { direction: 'expense' });
+    assert.deepEqual(await expenseSuggestion(source), {});
+    console.log('Passed screenshot suggestions, source isolation, cutoff, conflicts and review-only confirmation.');
+
     // Full notification intake applies the fallback before automatic saving and
     // removes raw text in the same transaction without teaching from the default.
     const device = randomUUID();
@@ -236,6 +334,8 @@ try {
 
     await db.exec('reset role');
     for (const role of ['anon', 'authenticated']) {
+        assert.equal((await query("select has_function_privilege($1,'public.finance_payee_category_settings(uuid,uuid,text,uuid)','EXECUTE') as allowed", [role]))[0].allowed, false);
+        assert.equal((await query("select has_function_privilege($1,'public.finance_screenshot_review_suggestions(uuid,uuid,text,text,text,text)','EXECUTE') as allowed", [role]))[0].allowed, false);
         assert.equal((await query("select has_table_privilege($1,'public.finance_category_memories','SELECT') as allowed", [role]))[0].allowed, false);
         assert.equal((await query("select has_function_privilege($1,'public.finance_auto_confirm_screenshot(uuid,uuid)','EXECUTE') as allowed", [role]))[0].allowed, false);
         assert.equal((await query("select has_function_privilege($1,'public.finance_category_memory_settings(uuid,text,uuid,uuid,boolean)','EXECUTE') as allowed", [role]))[0].allowed, false);

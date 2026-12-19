@@ -14,39 +14,40 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const status of ['QUEUED', 'PROCESSING', 'CLEANING_UP'] as const) {
-    test(`batch ${status} keeps entry hidden and progress compact`, async ({ page }, testInfo) => {
+    test(`batch ${status} keeps entry available and progress compact`, async ({ page }, testInfo) => {
         await page.route('**/api/finance/share-batches/active', (route) => route.fulfill({ json: { data: { ...batch, status } } }));
         await page.goto('/finance/add');
-        await expect(page.getByRole('heading', { name: status === 'CLEANING_UP' ? 'Finishing up' : 'Processing images' })).toBeVisible();
-        await expect(page.getByRole('group', { name: 'Transaction entry method' })).toHaveCount(0);
-        await expect(page.getByText('Transaction screenshot', { exact: true })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: /Batch 1/ })).toBeVisible();
+        await expect(page.getByRole('group', { name: 'Transaction entry method' })).toBeVisible();
+        await expect(page.getByText('Transaction screenshot', { exact: true })).toBeVisible();
         await expect(page.getByText('Ready - you may close the app')).toHaveCount(0);
         await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
         await expect(page.getByText('0 of 4 finished')).toBeVisible();
         await expect(page.getByText('Added', { exact: true })).toHaveCount(0);
+        await page.getByText('Images (4)').click();
         await expect(page.getByRole('listitem')).toHaveCount(4);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`batch-${status.toLowerCase()}.png`), fullPage: true });
     });
 }
 
-test('polling failure preserves the batch; successful empty status restores entry', async ({ page }) => {
+test('polling failure preserves the batch and successful empty status clears progress', async ({ page }) => {
     await page.clock.install();
     let outcome: 'active' | 'error' | 'empty' = 'active';
     await page.route('**/api/finance/share-batches/active', (route) => outcome === 'error'
         ? route.fulfill({ status: 503, json: { error: 'Unavailable' } })
         : route.fulfill({ json: { data: outcome === 'active' ? batch : null } }));
     await page.goto('/finance/add');
-    await expect(page.getByRole('heading', { name: 'Processing images' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Processing images/ })).toBeVisible();
     outcome = 'error';
     await page.clock.runFor(3_100);
     await expect(page.getByRole('alert')).toContainText('Unable to refresh processing status.');
-    await expect(page.getByRole('group', { name: 'Transaction entry method' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Transaction entry method' })).toBeVisible();
     outcome = 'empty';
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.getByRole('group', { name: 'Transaction entry method' })).toBeVisible();
     await expect(page.getByText('Transaction screenshot', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Processing images' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /Processing images/ })).toHaveCount(0);
     await expect(page.getByText('Batch complete')).toHaveCount(0);
 });
 
@@ -76,3 +77,59 @@ test('Screenshot picker reviews multiple images and returns after removal', asyn
     await expect(page.getByRole('button', { name: 'Process screenshot' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 });
+
+for (const initiallyBusy of [true, false]) {
+    test(`single screenshot queues once when ${initiallyBusy ? 'busy' : 'another device starts a batch'}`, async ({ page }, testInfo) => {
+        const batches = initiallyBusy ? [batch] : [];
+        let direct = 0;
+        let uploads = 0;
+        let commits = 0;
+        await page.route('**/api/finance/share-batches/active', route => route.fulfill({ json: { data: batches[0] ?? null, batches } }));
+        await page.route('**/test-ocr', route => {
+            direct++;
+            if (!initiallyBusy) batches.push(batch);
+            return route.fulfill({ status: 409 });
+        });
+        await page.route('**/api/finance/share-batches/prepare', route => {
+            const file = route.request().postDataJSON().files[0];
+            return route.fulfill({ json: { data: {
+                uploads: [{ client_id: file.client_id, path: 'image.png', token: 'signed' }],
+                reservation_id: 'reservation', batch_id: 'extra',
+            } } });
+        });
+        await page.route('**/storage/v1/object/upload/sign/**', route => {
+            uploads++;
+            return route.fulfill({ json: { Key: 'image.png' } });
+        });
+        await page.route('**/api/finance/share-batches/commit', route => {
+            commits++;
+            if (commits === 1) {
+                batches.push({ ...batch, id: 'extra', total_files: 1, status: 'WAITING', processing_files: 0, queued_files: 1, items: [] });
+                return route.fulfill({ status: 503, json: { error: 'Response interrupted' } });
+            }
+            return route.fulfill({ json: { data: { batch_id: 'extra', safe_to_close: true } } });
+        });
+        await page.goto('/finance/add');
+        const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
+        await page.locator('input[type=file]').setInputFiles({ name: 'extra.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+        const process = page.getByRole('button', { name: 'Process 1 image' });
+        if (initiallyBusy) await process.click();
+        else await page.getByRole('button', { name: 'Process screenshot' }).click();
+        await expect(page.getByText('Response interrupted')).toBeVisible();
+        await process.click();
+        await expect(page.getByRole('heading', { name: 'Batch 2 · Waiting' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Process screenshot' })).toBeVisible();
+        expect([direct, uploads, commits]).toEqual([initiallyBusy ? 0 : 1, 1, 2]);
+        batches[0] = { ...batch, status: 'COMPLETED', items: [], completed_files: 3, review_files: 1, processing_files: 0, queued_files: 0 };
+        batches[1].status = 'PROCESSING';
+        batches[1].processing_files = 1;
+        batches[1].queued_files = 0;
+        await page.reload();
+        await expect(page.getByRole('heading', { name: 'Batch 1 · Completed' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Batch 2 · Processing images' })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath('fifo.png'), fullPage: true });
+        batches.length = 0;
+        await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 8_000 });
+    });
+}

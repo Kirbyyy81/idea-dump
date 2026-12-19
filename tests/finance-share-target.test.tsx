@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FinanceShareRejectionBridge } from '@/app/_components/FinanceShareRejectionBridge';
 import {
@@ -125,6 +125,22 @@ describe('Finance share-target lifecycle', () => {
             shareId: 'accepted-share',
         });
         expect(navigation.replace).toHaveBeenCalledWith('/finance/add');
+    });
+
+    it('preserves a new Android selection when the previous upload finishes', () => {
+        const worker = installServiceWorkerHarness();
+        const { result } = renderHook(useFinanceShareTarget, { wrapper: FinanceShareTargetProvider });
+        const share = (shareId: string) => act(() => worker.dispatch({
+            type: FINANCE_SHARE_MESSAGE_TYPES.payload, shareId,
+            files: [new File(['receipt'], shareId + '.png', { type: 'image/png' })],
+        }));
+        share('first');
+        const finishFirst = result.current.clearFiles;
+        share('second');
+        act(finishFirst);
+        expect(result.current.files.map(entry => entry.file.name)).toEqual(['second.png']);
+        act(result.current.clearFiles);
+        expect(result.current.files).toHaveLength(0);
     });
 
     it('discards a signed-out share and explains that sign-in is required', async () => {

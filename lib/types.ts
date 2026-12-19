@@ -873,9 +873,19 @@ export interface FinanceIntakeItem {
     updated_at: string;
 }
 
+export type FinanceScreenshotReviewInput = {
+    p_user_id: string;
+    p_source_id: string;
+    p_format: FinanceReceiptFormat;
+    p_text: string;
+    p_merchant: string | null;
+    p_direction: FinanceTransactionDirection | null;
+};
+
 export interface FinanceCandidatePayload extends FinanceForeignDetails {
+    screenshot_suggestions?: ('merchant' | 'direction')[];
     category_assignment?: {
-        origin: 'manual' | 'learned' | 'payee_default';
+        origin: 'manual' | 'learned' | 'payee_default' | 'payee_mapping' | 'internal_transfer';
         status?: 'applied' | 'disabled' | 'conflict' | 'category_unavailable';
         rule_id?: string;
         memory_id?: string;
@@ -902,6 +912,19 @@ export interface FinanceCandidatePayload extends FinanceForeignDetails {
     parser_template_baseline?: FinanceParserTemplateBaseline;
     receipt_processing?: FinanceReceiptProcessing;
     duplicate_transaction_id: string | null;
+}
+
+export interface FinancePayeeMapping {
+    id: string;
+    name: string;
+    expense: string | null;
+    income: string | null;
+}
+
+export interface FinancePayeeCategoryUpdate {
+    payee_id: string;
+    direction: FinanceTransactionDirection;
+    category_id: string | null;
 }
 
 export interface FinanceCategoryMemory {
@@ -1394,7 +1417,7 @@ export interface FinanceSourceDetectionSignal {
     template_status?: Extract<FinanceParserTemplateStatus, 'active' | 'shadow'>;
 }
 
-export type FinanceShareBatchStatus = 'QUEUED' | 'PROCESSING' | 'CLEANING_UP';
+export type FinanceShareBatchStatus = 'WAITING' | 'COMPLETED' | 'QUEUED' | 'PROCESSING' | 'CLEANING_UP';
 
 export type FinanceShareBatchItemStatus =
     | 'QUEUED'

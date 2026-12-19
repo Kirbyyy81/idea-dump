@@ -59,13 +59,13 @@ export function CategoryMemoriesPanel() {
         </div>
         {loading ? <p role="status" className="mt-3 text-sm text-text-muted">Loading learned categories...</p> : null}
         {error ? <p role="alert" className="mt-3 text-sm text-error">{error}</p> : null}
-        {!loading && !error && memories.length === 0 ? <p className="mt-3 text-sm text-text-muted">Category corrections in Review and Transactions will appear here.</p> : null}
+        {!loading && !error && memories.length === 0 ? <p className="mt-3 text-sm text-text-muted">Merchant category corrections in Review and Transactions will appear here.</p> : null}
         <ul className="mt-4 divide-y divide-border-default">
             {memories.map(memory => <li key={memory.id} className="space-y-3 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h3 className="text-sm font-semibold">{memory.party_name}</h3>
-                        <p className="text-xs text-text-muted">{memory.party_kind === 'payee' ? 'Payee' : 'Merchant'} · {memory.direction} · {memory.evidence_count} corrected {memory.evidence_count === 1 ? 'transaction' : 'transactions'}</p>
+                        <p className="text-xs text-text-muted">Merchant · {memory.direction} · {memory.evidence_count} corrected {memory.evidence_count === 1 ? 'transaction' : 'transactions'}</p>
                     </div>
                     <Toggle hideLabel ariaLabel={`Enable category learning for ${memory.party_name}`} toggleLabel={memory.is_active ? 'Enabled' : 'Disabled'}
                         checked={memory.is_active} disabled={pending !== null || loading} onChange={is_active => void update(memory, { is_active })} />
@@ -85,7 +85,7 @@ export function CategoryMemoriesPanel() {
             </li>)}
         </ul>
         <ConfirmDialog isOpen={forgetting !== null} title="Forget this learned category?"
-            description={`Future matches for ${forgetting?.party_name || 'this merchant or payee'} will use manual rules or defaults until you teach a category again.`}
+            description={`Future matches for ${forgetting?.party_name || 'this merchant'} will use manual rules or defaults until you teach a category again.`}
             confirmLabel="Forget" isConfirming={pending !== null} onCancel={() => setForgetting(null)}
             onConfirm={() => { if (forgetting) void update(forgetting, { action: 'forget' }); }} />
     </div>;

@@ -405,7 +405,9 @@ describe('Finance share target contracts', () => {
         expect(service).toMatch(/record\.contentType/);
         expect(repository).toMatch(/finance_commit_share_batch_v1/);
         expect(commit).toMatch(/safe_to_close:\s*true/);
-        expect(active).toMatch(/getOwnedActiveFinanceShareBatch/);
+        expect(active).toMatch(/getOwnedActiveFinanceShareBatches\(session.user.id\)/);
+        expect(repository).toContain('finance_get_share_queue_v1');
+        expect(service).toContain('hasFinanceShareCommit(userId, input.batch_id, input.reservation_id)');
         expect(server).toMatch(/message\.includes\('FINANCE_SHARE_ACCESS_DENIED'\)/);
         expect(server).not.toMatch(/error\.code === '42501'/);
     });

@@ -31,6 +31,7 @@ function repository(overrides: Partial<FinanceRepository> = {}) {
             rules: [],
             payees: [],
         }),
+        getScreenshotReviewSuggestions: vi.fn().mockResolvedValue(null),
         assessDuplicate: vi.fn().mockResolvedValue({
             outcome: 'none',
             matchedTransactionId: null,
@@ -341,5 +342,31 @@ describe('new-intake receipt format rollout', () => {
         expect(input.ocrNormalizedText).not.toContain('paid daily');
         expect(input.receiptProcessing).toEqual({ format: 'ryt_shared_v1', detector_version: 1, failed_regions: [], conflicts: [] });
         expect(input.candidatePayload).toMatchObject({ amount: 17.25, payee_name: 'SYNTHETIC CORNER SHOP', direction: null, receipt_processing: input.receiptProcessing });
+    });
+});
+
+it('uses source-specific review suggestions before assessing duplicates without changing the OCR baseline', async () => {
+    const rawText = '< Bonus Details\n+m15.00\nBonus Reason\nSample Voucher\nRewarded By\nSample Wallet';
+    const repo = repository({
+        beginIntake: vi.fn().mockResolvedValue({ state: 'started', shouldProcess: true, intake: { id: 'intake' }, attemptId: 'attempt' }),
+        loadContext: vi.fn().mockResolvedValue({
+            sources: [{ id: 'wallet', name: 'Sample Wallet', is_archived: false }], rules: [], payees: [],
+            sourceTemplates: [], fieldTemplates: [],
+        }),
+        getScreenshotReviewSuggestions: vi.fn().mockResolvedValue({ merchant: 'Sample Voucher', direction: 'income' }),
+        finalize: vi.fn().mockResolvedValue({ intake: { id: 'intake' }, candidate: { id: 'candidate' }, auto_confirmed: false }),
+    });
+    await processScreenshot('owner', { ...image, originalFilename: 'receipt.png' }, config, {
+        repository: repo, recognize: vi.fn().mockResolvedValue({ rawText, confidence: 91 }),
+    });
+    expect(repo.getScreenshotReviewSuggestions).toHaveBeenCalledWith({
+        p_user_id: 'owner', p_source_id: 'wallet', p_text: rawText, p_format: 'unknown', p_merchant: '< Bonus Details', p_direction: null,
+    });
+    expect(repo.assessDuplicate).toHaveBeenCalledWith(expect.objectContaining({
+        sourceId: 'wallet', merchant: 'Sample Voucher', direction: 'income',
+    }));
+    expect(vi.mocked(repo.finalize).mock.calls[0][0].candidatePayload).toMatchObject({
+        source_id: 'wallet', merchant: 'Sample Voucher', direction: 'income', screenshot_suggestions: ['merchant', 'direction'],
+        parser_template_baseline: { merchant: '< Bonus Details', direction: null },
     });
 });
