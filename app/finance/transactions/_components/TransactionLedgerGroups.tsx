@@ -1,6 +1,5 @@
 'use client';
 
-import { Checkbox } from '@/components/atoms/Checkbox';
 import { useMemo } from 'react';
 import type { FinanceTransactionView } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
@@ -11,7 +10,6 @@ import {
 } from './transactionLedger';
 
 interface TransactionLedgerGroupsProps {
-    selection?: { selected: string[]; disabled: boolean; onToggle: (id: string) => void };
     isLoading: boolean;
     onDelete: (transaction: FinanceTransactionView) => void;
     transactions: FinanceTransactionView[];
@@ -19,7 +17,6 @@ interface TransactionLedgerGroupsProps {
 
 export function TransactionLedgerGroups({
     isLoading,
-    selection,
     onDelete,
     transactions,
 }: TransactionLedgerGroupsProps) {
@@ -59,20 +56,7 @@ export function TransactionLedgerGroups({
                         </div>
                         <div className="divide-y divide-border-default">
                             {group.transactions.map((transaction) => (
-                                <div key={transaction.id} className="flex min-w-0 items-center">
-                                    {selection && !transaction.split_payment_id && (
-                                        <Checkbox
-                                            className="ml-2 shrink-0"
-                                            ariaLabel={`Select transaction ${transaction.finance_payee?.name || transaction.merchant || transaction.id}`}
-                                            checked={selection.selected.includes(transaction.id)}
-                                            disabled={selection.disabled || (!selection.selected.includes(transaction.id) && selection.selected.length >= 100)}
-                                            onChange={() => selection.onToggle(transaction.id)}
-                                        />
-                                    )}
-                                    <div className="min-w-0 flex-1">
-                                        <TransactionLedgerRow transaction={transaction} onDelete={onDelete} />
-                                    </div>
-                                </div>
+                                <TransactionLedgerRow key={transaction.id} transaction={transaction} onDelete={onDelete} />
                             ))}
                         </div>
                     </section>

@@ -1,7 +1,6 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isFinanceUuid } from '@/lib/finance/core/schemas';
-import { parseFinanceTagIds } from './tagValues';
 import type { FinanceTag } from '@/lib/types';
 
 export class FinanceTagError extends Error {
@@ -28,15 +27,4 @@ export async function saveFinanceTag(userId: string, body: Record<string, unknow
     });
     if (error) tagError(error);
     return { id: data.id, name: data.name, is_archived: data.is_archived };
-}
-export async function bulkFinanceTags(userId: string, body: Record<string, unknown>) {
-    let tagIds: string[];
-    try { tagIds = parseFinanceTagIds(body.tag_ids); } catch { throw new FinanceTagError('Choose valid tags', 422); }
-    const ids = body.transaction_ids;
-    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some(id => !isFinanceUuid(id)) || !tagIds.length || !['add','remove'].includes(String(body.operation))) throw new FinanceTagError('Choose 1 to 100 transactions and tags to add or remove', 422);
-    const { data, error } = await createAdminClient().rpc('finance_bulk_transaction_tags', {
-        p_user_id: userId, p_transactions: [...new Set(ids)], p_tags: tagIds, p_operation: body.operation,
-    });
-    if (error) tagError(error);
-    return { updated: data as number };
 }

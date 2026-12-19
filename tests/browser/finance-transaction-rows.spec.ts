@@ -61,14 +61,10 @@ test('review rows keep keyboard selection, duplicate warnings and candidate deta
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 });
 
-test('ledger double click opens editing while single click and selection stay on the ledger', async ({ page }) => {
+test('ledger double click opens editing while a single click stays on the ledger', async ({ page }) => {
     await page.goto('/finance/transactions');
     const row = page.locator('[data-finance-transaction-row="default"]').filter({ hasText: 'Trip cafe' });
     await row.getByText('Trip cafe', { exact: true }).click();
-    await expect(page).toHaveURL(/\/finance\/transactions$/);
-    await page.getByRole('button', { name: 'More transaction actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Tag transactions', exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Select transaction Trip cafe', exact: true }).dblclick();
     await expect(page).toHaveURL(/\/finance\/transactions$/);
     await row.getByText('Trip cafe', { exact: true }).dblclick();
     await expect(page).toHaveURL(`/finance/transactions/edit?id=${tagTransactions[0].id}`);

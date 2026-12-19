@@ -2,13 +2,15 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { SelectOptionButton } from '@/components/atoms/SelectOptionButton';
+import { Button } from '@/components/atoms/Button';
 import { SelectMenu } from '@/components/atoms/SelectMenu';
 import { FieldShell } from '@/components/atoms/FieldShell';
 import { SelectTrigger } from '@/components/atoms/SelectTrigger';
 import { cn } from '@/lib/utils';
 import { useFinanceReferenceData } from './FinanceReferenceData';
-import type { FinanceTag } from '@/lib/types';
+import type { FinanceTag, FinanceTagFilter } from '@/lib/types';
 
+type TagMode = NonNullable<FinanceTagFilter['tagMode']>;
 const preferredMenuHeight = 256;
 const typeaheadTimeout = 1000;
 
@@ -34,8 +36,9 @@ function jumpToPrefix(list: HTMLDivElement | null, text: string) {
     focusTagButton(ordered.find(option => option.dataset.tagName?.startsWith(query)), list);
 }
 
-export function FinanceTagPicker({ value, onChange, includeArchived = false, disabled = false, initialTags = [], label = 'Tags', hideLabel = false, errorMessage }: {
+export function FinanceTagPicker({ value, onChange, includeArchived = false, disabled = false, initialTags = [], label = 'Tags', hideLabel = false, errorMessage, filterMode }: {
     value: string[]; onChange: (value: string[]) => void; includeArchived?: boolean; disabled?: boolean; initialTags?: FinanceTag[]; label?: string; hideLabel?: boolean; errorMessage?: string;
+    filterMode?: { mode: TagMode; onChange: (mode: TagMode) => void };
 }) {
     const { tags = [], status } = useFinanceReferenceData();
     const [open, setOpen] = useState(false);
@@ -51,7 +54,10 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
     const navigationHintId = `${id}-navigation`;
     const library = [...new Map([...initialTags, ...tags].map(tag => [tag.id, tag])).values()];
     const available = library.filter(tag => includeArchived || !tag.is_archived || value.includes(tag.id));
-    const desiredMenuHeight = Math.min(preferredMenuHeight, Math.max(1, available.length) * 40 + 8);
+    const isFilter = Boolean(filterMode);
+    const modeLabel = filterMode?.mode === 'exclude' ? 'Exclude' : 'Include';
+    const summary = value.length ? (isFilter ? `${modeLabel} · ${value.length}` : `${value.length} selected`) : 'Choose tags';
+    const desiredMenuHeight = Math.min(preferredMenuHeight, Math.max(1, available.length) * 40 + 8 + (isFilter ? 52 : 0));
 
     useLayoutEffect(() => {
         if (!open) return;
@@ -70,9 +76,13 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
             const below = viewportBottom - rect.bottom - gap - gutter;
             const above = rect.top - viewportTop - gap - gutter;
             const openAbove = below < desiredMenuHeight * zoom && above > below;
+            const viewportLeft = (viewport?.offsetLeft ?? 0) + gutter;
+            const maxWidth = (viewport?.width ?? window.innerWidth) - 2 * gutter;
+            const width = isFilter ? Math.min(maxWidth, Math.max(rect.width, 240 * zoom)) : rect.width;
+            const left = isFilter ? Math.max(viewportLeft, Math.min(rect.right, viewportLeft + maxWidth) - width) : rect.left;
             setMenuPosition({
-                left: rect.left / zoom,
-                width: rect.width / zoom,
+                left: left / zoom,
+                width: width / zoom,
                 maxHeight: Math.min(desiredMenuHeight, Math.max(0, openAbove ? above : below) / zoom),
                 ...(openAbove ? { bottom: (window.innerHeight - rect.top + gap) / zoom } : { top: (rect.bottom + gap) / zoom }),
             });
@@ -92,7 +102,7 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
             viewport?.removeEventListener('resize', positionMenu);
             viewport?.removeEventListener('scroll', positionMenu);
         };
-    }, [open, desiredMenuHeight]);
+    }, [open, desiredMenuHeight, isFilter]);
 
     useEffect(() => {
         if (!open) {
@@ -159,7 +169,10 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
         }
         if (event.key === 'Tab') {
             typedPrefix.current = { text: '', at: 0 };
-            if (open && event.shiftKey) { event.preventDefault(); close(); }
+            if (open && event.shiftKey && (!isFilter || event.currentTarget === menuRef.current?.querySelector('button'))) {
+                event.preventDefault();
+                close();
+            }
             return;
         }
         if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (open || event.target === trigger.current)) {
@@ -179,7 +192,10 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
     };
     return (
         <div ref={root} className="min-w-0">
-            <span id={navigationHintId} className="sr-only">Type to jump to a tag. Use arrow keys to move and Enter or Space to select.</span>
+            <span id={navigationHintId} className="sr-only">
+                {isFilter && `${modeLabel} · ${value.length}. Shift+Tab from the list to change tag matching. `}
+                Type to jump to a tag. Use arrow keys to move and Enter or Space to select.
+            </span>
             <FieldShell id={triggerId} label={hideLabel ? undefined : label} errorMessage={errorMessage}>
                 {({ describedBy, hasError }) => (
                     <div className="relative">
@@ -198,7 +214,7 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
                             onClick={() => { typedPrefix.current = { text: '', at: 0 }; setOpen(current => !current); }}
                         >
                             <span className={cn('truncate', !value.length && 'text-text-muted')}>
-                                {value.length ? `${value.length} selected` : 'Choose tags'}
+                                {summary}
                             </span>
                         </SelectTrigger>
                         {open && (
@@ -210,6 +226,23 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
                                     event.preventDefault();
                                     button.focus({ preventScroll: true });
                                 }}>
+                                {filterMode && (
+                                    <div role="group" aria-label="Tag matching" className="mb-1 grid shrink-0 grid-cols-2 gap-1 border-b border-border-subtle px-1 pb-1">
+                                        {(['include', 'exclude'] as const).map(mode => (
+                                            <Button
+                                                key={mode}
+                                                type="button"
+                                                variant={filterMode.mode === mode ? 'primary' : 'ghost'}
+                                                className="px-2"
+                                                aria-pressed={filterMode.mode === mode}
+                                                onKeyDown={handleKeyDown}
+                                                onClick={() => filterMode.onChange(mode)}
+                                            >
+                                                {mode === 'include' ? 'Include' : 'Exclude'}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                )}
                                 <div ref={listRef} className="custom-scrollbar min-h-10 overflow-y-auto">
                                     {available.map(tag => (
                                         <SelectOptionButton key={tag.id} data-tag-id={tag.id} data-tag-name={tag.name.toLowerCase()} tabIndex={activeTag === tag.id ? 0 : -1}
@@ -226,7 +259,7 @@ export function FinanceTagPicker({ value, onChange, includeArchived = false, dis
                     </div>
                 )}
             </FieldShell>
-            {value.length > 0 && (
+            {!isFilter && value.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1" aria-label="Selected tags">
                     {value.map(id => <span key={id} className="max-w-full break-words rounded-full border border-border-default bg-bg-selected px-2 py-1 text-xs">{library.find(tag => tag.id === id)?.name || 'Selected tag'}</span>)}
                 </div>

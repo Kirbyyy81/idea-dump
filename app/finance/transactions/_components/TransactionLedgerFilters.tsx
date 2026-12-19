@@ -254,9 +254,9 @@ export function TransactionLedgerFilters({
     const customDateTo = exactDate || dateTo || '';
 
     return (
-        <div className="border-b border-border-default">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-5 py-4 md:grid-cols-2 md:items-start lg:grid-cols-6">
-                <label className="min-w-0 space-y-2 md:col-span-2">
+        <div className="border-b border-border-default [container-type:inline-size]">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-5 py-4 md:grid-cols-2 md:items-start md:[@container_(min-width:640px)]:grid-cols-3 [@container_(min-width:980px)]:grid-cols-[1.35fr_1fr_1fr_1.05fr_1.15fr_1fr]">
+                <label className="min-w-0 space-y-2">
                     <span className="block text-sm text-text-secondary">Search</span>
                     <Input
                         value={query}
@@ -282,7 +282,7 @@ export function TransactionLedgerFilters({
                         isMobileOpen ? 'grid grid-cols-1 sm:grid-cols-2' : 'hidden'
                     )}
                 >
-                    <div className="space-y-2">
+                    <div className="min-w-0 space-y-2">
                         <span className="block text-sm text-text-secondary">Period</span>
                         <Select
                             value={period}
@@ -292,8 +292,41 @@ export function TransactionLedgerFilters({
                             buttonClassName="w-full"
                         />
                     </div>
+                    <div className="min-w-0 space-y-2">
+                        <span className="block text-sm text-text-secondary">Source</span>
+                        <Select
+                            value={sourceId}
+                            onChange={setSourceFilter}
+                            options={sourceOptions}
+                            ariaLabel="Ledger source"
+                            buttonClassName="w-full"
+                            disabled={!referenceFiltersReady}
+                        />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                        <span className="block text-sm text-text-secondary">Category</span>
+                        <Select
+                            value={categoryValue}
+                            onChange={setCategoryFilter}
+                            options={categoryOptions}
+                            ariaLabel="Ledger category"
+                            buttonClassName="w-full"
+                            disabled={!referenceFiltersReady}
+                        />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                        <span className="block text-sm text-text-secondary">Type</span>
+                        <Select
+                            value={direction}
+                            onChange={setDirectionFilter}
+                            options={directionOptions}
+                            ariaLabel="Ledger transaction type"
+                            buttonClassName="w-full"
+                        />
+                    </div>
+                    <FinanceTagFilter onChangeFilter={filter => replaceSearchParams(next => writeFinanceTagFilter(next, filter))} />
                     {period === 'custom' && (
-                        <>
+                        <div className="col-span-full grid gap-3 sm:grid-cols-2 md:max-w-xl">
                             <div className="space-y-2">
                                 <span className="block text-sm text-text-secondary">From</span>
                                 <div className="flex items-center gap-1">
@@ -340,43 +373,10 @@ export function TransactionLedgerFilters({
                                     )}
                                 </div>
                             </div>
-                        </>
+                        </div>
                     )}
-                    <div className="space-y-2">
-                        <span className="block text-sm text-text-secondary">Source</span>
-                        <Select
-                            value={sourceId}
-                            onChange={setSourceFilter}
-                            options={sourceOptions}
-                            ariaLabel="Ledger source"
-                            buttonClassName="w-full"
-                            disabled={!referenceFiltersReady}
-                        />
-                    </div>
-                    <div className="space-y-2">
-                        <span className="block text-sm text-text-secondary">Category</span>
-                        <Select
-                            value={categoryValue}
-                            onChange={setCategoryFilter}
-                            options={categoryOptions}
-                            ariaLabel="Ledger category"
-                            buttonClassName="w-full"
-                            disabled={!referenceFiltersReady}
-                        />
-                    </div>
-                    <div className="space-y-2">
-                        <span className="block text-sm text-text-secondary">Type</span>
-                        <Select
-                            value={direction}
-                            onChange={setDirectionFilter}
-                            options={directionOptions}
-                            ariaLabel="Ledger transaction type"
-                            buttonClassName="w-full"
-                        />
-                    </div>
-                    <div className="md:col-span-2 lg:col-span-6"><FinanceTagFilter onChangeFilter={filter => replaceSearchParams(next => { writeFinanceTagFilter(next, filter); })} /></div>
                     {status !== 'ready' && (
-                        <div className="md:col-span-2 lg:col-span-6">
+                        <div className="col-span-full">
                             <FinanceReferenceDataState status={status} error={error} retry={refresh} />
                         </div>
                     )}
