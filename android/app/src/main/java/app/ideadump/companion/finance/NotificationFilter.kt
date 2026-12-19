@@ -11,8 +11,7 @@ object NotificationFilter {
     private val settlement = Regex("\\bhas settled their balance of (?:RM|MYR)\\s*\\d", RegexOption.IGNORE_CASE)
     private val amount = Regex("(RM|MYR)\\s*(\\d{1,3}(,\\d{3})+|\\d+)\\.\\d{2}(?![\\d.])",RegexOption.IGNORE_CASE)
     fun accepts(pkg: String, title: String?, body: String, subtext: String?, summary: Boolean): Boolean {
-        if (summary || pkg !in setOf(CompanionSettings.RYT,CompanionSettings.TNG) ||
-            body.isBlank() || body.length > 8192 || (title?.length ?: 0) > 1024 || (subtext?.length ?: 0) > 1024) return false
+        if (summary || body.isBlank() || body.length > 8192 || (title?.length ?: 0) > 1024 || (subtext?.length ?: 0) > 1024) return false
         val combined = listOfNotNull(title,body,subtext).joinToString("\n")
         return !combined.contains('\u0000') && !sensitive.containsMatchIn(combined) &&
             !irrelevant.containsMatchIn(combined) && (transaction.containsMatchIn(combined) ||
