@@ -80,10 +80,11 @@ test('shows neutral transfer rows and protects the linked financial fields', asy
     await page.addInitScript(transaction => { (window as unknown as { transactionInitial: unknown }).transactionInitial = [transaction]; }, transaction);
     await page.goto('/finance/transactions');
     const row = page.locator('[data-finance-transaction-row="default"]');
-    await expect(row.getByText('Internal transfer · Ryt → TNG')).toBeVisible();
     await expect(row.getByRole('group', { name: 'Transaction metadata' }).getByText('Internal Transfer', { exact: true })).toBeVisible();
+    await expect(row).not.toContainText('Internal transfer ·');
     await expect(row).not.toContainText('-RM'); await expect(row).not.toContainText('+RM');
     await page.goto('/finance/transactions/edit?id=' + transaction.id);
+    await expect(page.getByText('Internal transfer · Ryt → TNG')).toBeVisible();
     await expect(page.locator('#edit-amount')).toBeDisabled();
     await expect(page.locator('#edit-source')).toBeDisabled();
     await expect(page.locator('#edit-notes')).toBeEnabled();
@@ -97,13 +98,13 @@ test('shows neutral transfer rows and protects the linked financial fields', asy
     await expect.poll(() => deleted).toEqual({ id: 'transfer-1', version: first.version });
 });
 
-test('shows a manually changed category alongside the transfer label', async ({ page }) => {
+test('shows the saved category without a fallback transfer label', async ({ page }) => {
     const transaction = { ...tagTransactions[0], transfer_id: 'transfer-1', category_id: 'gifts', category: { id: 'gifts', name: 'Gifts' } };
     await page.addInitScript(value => { Object.assign(window, { transactionInitial: [value] }); }, transaction);
     await page.goto('/finance/transactions');
     const row = page.locator('[data-finance-transaction-row="default"]');
-    await expect(row.getByText('Internal transfer', { exact: true })).toBeVisible();
     await expect(row.getByText('Gifts', { exact: true })).toBeVisible();
+    await expect(row).not.toContainText('Internal transfer');
 });
 
 test('disables and deletes saved matching rules', async ({ page }) => {

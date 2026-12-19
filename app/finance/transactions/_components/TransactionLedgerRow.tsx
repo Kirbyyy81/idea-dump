@@ -76,8 +76,7 @@ export function TransactionLedgerRow({
                 merchant={transaction.merchant}
                 sourceName={transaction.finance_source?.name}
                 categoryName={transaction.category?.name ?? null}
-                transferLabel={transaction.transfer_id ? transaction.transfer
-                    ? `Internal transfer · ${transaction.transfer.outgoing_source.name} → ${transaction.transfer.incoming_source.name}` : 'Internal transfer' : null}
+                isTransfer={Boolean(transaction.transfer_id)}
                 direction={transaction.direction}
                 formattedAmount={formatCurrency(transaction.amount, transaction.currency || 'MYR')}
                 actions={
