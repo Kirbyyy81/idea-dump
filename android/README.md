@@ -37,7 +37,7 @@ Finance pairing still requires the companion backend and migrations at the confi
 
 - **Home:** grant notification access and enable Lyrics and Finance independently. Both start disabled.
 - **Lyrics:** play a song in Spotify, enable Lyrics, then open the companion in Android Auto. LRCLIB receives track metadata only. Local LRC import asks you to confirm the current track; downloaded results are cached. Timing controls move cues earlier or later in 100 ms steps, up to five seconds.
-- **Finance:** connect through your signed-in browser, compare the displayed code, and approve. Select one owned IdeaDump source for each enabled Ryt/TNG app, then enable capture. UOB remains disabled until its real notification sample is validated.
+- **Finance:** connect through your signed-in browser and approve the displayed code. Under **Apps and sources**, select **Link an app**, choose an installed app, and select an active IdeaDump source. Each app can have one source per phone. Enable **Capture notifications** to send eligible MYR payment notifications to Finance. New formats can be reviewed and learned in IdeaDump.
 - **Uploads:** pending uploads counts events on this phone waiting for durable server acceptance. Finance Review is a separate backlog in the PWA. Pausing capture also pauses uploads. A full queue pauses new capture while existing uploads continue. Discarding the queue requires explicit confirmation.
 - **Diagnostics:** inspect permissions, connectivity, playback timing, and upload status. Notification text and credentials are excluded.
 
@@ -76,6 +76,6 @@ Builds and synthetic device tests do not establish car compatibility. Record the
 2. Exercise pause, resume, skips, seeks, long lines, and English/Chinese/Korean/Japanese text.
 3. On Android 13 and 16, test screen-off playback, permission revocation, process recreation, and battery management.
 4. Against a deployed compatible backend, pair and test Ryt/TNG capture, offline recovery, revocation, and PWA review through confirmation/rejection/duplicate resolution.
-5. Validate a sanitized UOB sample before enabling that package.
+5. Link an additional installed app, check that eligible payment notifications appear in Review, and validate a sanitized sample before adding a starter format.
 
 Current evidence and remaining acceptance work are recorded in [the rollout guide](../document/ANDROID_COMPANION.md).

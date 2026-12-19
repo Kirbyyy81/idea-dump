@@ -3,6 +3,7 @@ import { resolveFinanceReviewCandidateForUser } from '@/lib/finance/core/service
 import type { FinanceOcrRule } from '@/lib/types';
 
 const repo = vi.hoisted(() => ({
+    getScreenshotReviewSuggestions: vi.fn(),
     findFinanceReviewCandidate: vi.fn(),
     findFinanceRule: vi.fn(),
     getOwnedFinanceSource: vi.fn(),

@@ -48,7 +48,12 @@ function countValue(batch: FinanceShareBatch, key: keyof FinanceShareBatch) {
     return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-function ActiveBatchPanel({ batch }: { batch: FinanceShareBatch }) {
+function ActiveBatchPanel({ batch, number }: { batch: FinanceShareBatch; number: number }) {
+    const titleId = `share-batch-${batch.id}`;
+    const status = {
+        WAITING: 'Waiting', QUEUED: 'Queued', PROCESSING: 'Processing images',
+        CLEANING_UP: 'Finishing up', COMPLETED: 'Completed',
+    }[batch.status];
     const items = Array.isArray(batch.items) ? batch.items : [];
     const outcomes = [
         ['Added', countValue(batch, 'completed_files')],
@@ -61,21 +66,23 @@ function ActiveBatchPanel({ batch }: { batch: FinanceShareBatch }) {
     const visibleOutcomes = outcomes.filter(([, value]) => value > 0);
 
     return (
-        <section className="mt-6 rounded-card border border-border-default bg-bg-elevated p-5" aria-labelledby="active-share-batch-title">
+        <section className="mt-6 rounded-card border border-border-default bg-bg-elevated p-5" aria-labelledby={titleId}>
             <div className="flex items-start gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-bg-hover text-text-secondary">
                     <OcrDoodleIcon size={19} />
                 </span>
                 <div className="min-w-0">
-                    <h2 id="active-share-batch-title" className="text-lg font-bold">{batch.status === 'CLEANING_UP' ? 'Finishing up' : 'Processing images'}</h2>
+                    <h2 id={titleId} className="text-lg font-bold">Batch {number} · {status}</h2>
                 </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm" role="status">
                 <span className="font-semibold">{finished} of {total} finished</span>
-                <span className="text-text-muted">{countValue(batch, 'processing_files')} processing · {countValue(batch, 'queued_files')} queued</span>
+                {batch.status !== 'COMPLETED' && batch.status !== 'WAITING' && (
+                    <span className="text-text-muted">{countValue(batch, 'processing_files')} processing · {countValue(batch, 'queued_files')} queued</span>
+                )}
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-bg-subtle" role="progressbar" aria-label="Images processed"
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-bg-subtle" role="progressbar" aria-label={`Batch ${number} images processed`}
                 aria-valuemin={0} aria-valuemax={total || 1} aria-valuenow={finished} aria-valuetext={`${finished} of ${total} finished`}>
                 <div className="h-full rounded-full bg-action-primary" style={{ width: `${total ? finished / total * 100 : 0}%` }} />
             </div>
@@ -90,18 +97,21 @@ function ActiveBatchPanel({ batch }: { batch: FinanceShareBatch }) {
             )}
 
             {items.length > 0 && (
-                <ul className="mt-4 divide-y divide-border-default border border-border-default">
-                    {items.map((item, index) => (
-                        <li key={item.id} className="flex items-center justify-between gap-4 px-3 py-3 text-sm">
-                            <span className="min-w-0 truncate">
-                                {item.original_filename || `Image ${index + 1}`}
-                            </span>
-                            <span className="shrink-0 font-semibold text-text-secondary">
-                                {statusLabels[item.status] || item.status}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
+                <details className="mt-3">
+                    <summary className="cursor-pointer rounded-lg py-2 text-sm font-semibold text-text-secondary focus-visible:ring-2 focus-visible:ring-action-primary">Images ({items.length})</summary>
+                    <ul className="divide-y divide-border-default border border-border-default">
+                        {items.map((item, index) => (
+                            <li key={item.id} className="flex items-center justify-between gap-4 px-3 py-3 text-sm">
+                                <span className="min-w-0 truncate">
+                                    {item.original_filename || `Image ${index + 1}`}
+                                </span>
+                                <span className="shrink-0 font-semibold text-text-secondary">
+                                    {statusLabels[item.status] || item.status}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </details>
             )}
         </section>
     );
@@ -109,6 +119,8 @@ function ActiveBatchPanel({ batch }: { batch: FinanceShareBatch }) {
 
 interface FinanceShareExperienceProps {
     children?: ReactNode;
+    onQueueBusyChange?: (busy: boolean) => void;
+    confirmedSingleId?: string;
     selectedFiles?: IncomingFinanceShareFile[];
     onRemoveSelectedFile?: (id: string) => void;
     onClearSelectedFiles?: () => void;
@@ -118,6 +130,8 @@ const emptySelectedFiles: IncomingFinanceShareFile[] = [];
 
 export function FinanceShareExperience({
     children,
+    onQueueBusyChange,
+    confirmedSingleId,
     selectedFiles = emptySelectedFiles,
     onRemoveSelectedFile,
     onClearSelectedFiles,
@@ -132,22 +146,27 @@ export function FinanceShareExperience({
     const [phase, setPhase] = useState<HandoffPhase>('idle');
     const [uploadedCount, setUploadedCount] = useState(0);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
-    const [activeBatch, setActiveBatch] = useState<FinanceShareBatch | null>(null);
+    const [batches, setBatches] = useState<FinanceShareBatch[]>([]);
     const [checkingBatch, setCheckingBatch] = useState(true);
     const [statusError, setStatusError] = useState(false);
     const statusRequestRef = useRef(0);
-    const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const prepareAttemptRef = useRef<{ fingerprint: string; requestId: string } | null>(null);
+    const prepareAttemptRef = useRef<{
+        fingerprint: string;
+        requestId: string;
+        uploaded?: { batch_id: string; reservation_id: string };
+    } | null>(null);
 
-    const loadActiveBatch = useCallback(async (signal?: AbortSignal) => {
+    const queueBusy = batches.some(batch => batch.status !== 'COMPLETED' && batch.status !== 'CLEANING_UP');
+    useEffect(() => { onQueueBusyChange?.(queueBusy); }, [onQueueBusyChange, queueBusy]);
+
+    const refreshQueue = useCallback(async (signal?: AbortSignal) => {
         const request = ++statusRequestRef.current;
         try {
             const payload = await getActiveFinanceShareBatch(signal);
             if (!signal?.aborted && request === statusRequestRef.current) {
-                setActiveBatch(payload.data);
+                setBatches(payload.batches ?? (payload.data ? [payload.data] : []));
                 setStatusError(false);
             }
-            return payload.data;
         } catch (error) {
             if (!signal?.aborted && request === statusRequestRef.current) setStatusError(true);
             throw error;
@@ -158,31 +177,36 @@ export function FinanceShareExperience({
 
     useEffect(() => {
         const controller = new AbortController();
-        void loadActiveBatch(controller.signal).catch((error) => {
-            if (error instanceof DOMException && error.name === 'AbortError') return;
-            // Status is supplemental and must not block the ordinary add form.
-        });
-        return () => controller.abort();
-    }, [loadActiveBatch]);
+        const refresh = () => {
+            if (!document.hidden) void refreshQueue(controller.signal).catch(() => null);
+        };
+        void refreshQueue(controller.signal).catch(() => null);
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            controller.abort();
+            document.removeEventListener('visibilitychange', refresh);
+        };
+    }, [refreshQueue]);
 
     useEffect(() => {
-        if (!activeBatch) return;
+        if (!batches.length && !statusError) return;
         let cancelled = false;
+        let timer: ReturnType<typeof setTimeout>;
         const poll = async () => {
             try {
-                await loadActiveBatch();
+                await refreshQueue();
             } catch {
                 // Keep the last known batch visible while retrying status updates.
             } finally {
-                if (!cancelled) pollingRef.current = setTimeout(poll, 3_000);
+                if (!cancelled) timer = setTimeout(poll, 3_000);
             }
         };
-        pollingRef.current = setTimeout(poll, 3_000);
+        timer = setTimeout(poll, 3_000);
         return () => {
             cancelled = true;
-            if (pollingRef.current) clearTimeout(pollingRef.current);
+            clearTimeout(timer);
         };
-    }, [activeBatch, loadActiveBatch]);
+    }, [batches.length, statusError, refreshQueue]);
 
     useEffect(() => {
         let cancelled = false;
@@ -237,11 +261,12 @@ export function FinanceShareExperience({
     useEffect(() => {
         if (prepareAttemptRef.current?.fingerprint !== fileFingerprint) {
             prepareAttemptRef.current = null;
+            setSubmissionError(null);
         }
-    }, [fileFingerprint, files.length]);
+    }, [fileFingerprint]);
 
     const confirmShare = async () => {
-        if (!validFiles.length || invalidCount || isValidationPending) return;
+        if (isSubmitting || !validFiles.length || invalidCount || isValidationPending) return;
         setSubmissionError(null);
         setUploadedCount(0);
         setPhase('preparing');
@@ -258,65 +283,71 @@ export function FinanceShareExperience({
                     }),
                 };
             });
-            const prepareAttempt = prepareAttemptRef.current?.fingerprint === fileFingerprint
+            const prepareAttempt: NonNullable<typeof prepareAttemptRef.current> = prepareAttemptRef.current?.fingerprint === fileFingerprint
                 ? prepareAttemptRef.current
                 : {
                     fingerprint: fileFingerprint,
                     requestId: window.crypto.randomUUID(),
                 };
             prepareAttemptRef.current = prepareAttempt;
-            const prepared = await prepareFinanceShareBatch(
-                uploadFiles,
-                prepareAttempt.requestId
-            );
-            setPhase('uploading');
-            await uploadPreparedFinanceShareFiles(
-                uploadFiles,
-                prepared.data.uploads,
-                (completed) => setUploadedCount(completed)
-            );
+            // A lost commit response must retry the same verified upload, even after cleanup.
+            if (!prepareAttempt.uploaded) {
+                const { data } = await prepareFinanceShareBatch(uploadFiles, prepareAttempt.requestId);
+                setPhase('uploading');
+                await uploadPreparedFinanceShareFiles(
+                    uploadFiles, data.uploads, (completed) => setUploadedCount(completed)
+                );
+                prepareAttempt.uploaded = { batch_id: data.batch_id, reservation_id: data.reservation_id };
+            }
             setPhase('committing');
-            const committed = await commitFinanceShareBatch(
-                prepared.data.batch_id,
-                prepared.data.reservation_id
-            );
+            const { batch_id, reservation_id } = prepareAttempt.uploaded;
+            const committed = await commitFinanceShareBatch(batch_id, reservation_id);
             if (!committed.data.safe_to_close) {
                 throw new Error('Finance did not confirm durable background handoff. Keep this page open and try again.');
             }
             // Preserve the acknowledged handoff until the server status can be refreshed.
             statusRequestRef.current += 1;
             setCheckingBatch(false);
-            setActiveBatch({
-                id: committed.data.batch_id, status: 'QUEUED', total_files: uploadFiles.length,
+            setBatches(current => current.some(batch => batch.id === committed.data.batch_id) ? current : [...current, {
+                id: committed.data.batch_id, status: current.length ? 'WAITING' : 'QUEUED', total_files: uploadFiles.length,
                 queued_files: uploadFiles.length, processing_files: 0, completed_files: 0,
                 review_files: 0, duplicate_files: 0, failed_files: 0,
                 items: uploadFiles.map(({ clientId, file }) => ({ id: clientId, original_filename: file.name, status: 'QUEUED' })),
-            });
+            }]);
             setPhase('ready');
             prepareAttemptRef.current = null;
             clearFiles?.();
             showSuccess('You may leave the app.', 'Images queued');
-            await loadActiveBatch().catch(() => null);
+            await refreshQueue().catch(() => null);
         } catch (error) {
             setPhase('idle');
             setSubmissionError(error instanceof Error
                 ? error.message
                 : 'The images could not be handed off. Nothing was confirmed as queued.');
-            if (error instanceof FinanceApiError && error.status === 409) {
-                setSubmissionError(error.message);
+            if (error instanceof FinanceApiError && (error.status === 404 || error.status === 409)) {
+                prepareAttemptRef.current = null;
             }
         }
     };
 
+    // A direct request can find a newer queue than the last poll. It was already
+    // confirmed by the user, so hand it off once after local validation.
+    const submittedSingle = useRef<string | null>(null);
+    useEffect(() => {
+        if (!confirmedSingleId || submittedSingle.current === confirmedSingleId || isSubmitting
+            || isSharedSelection || files.length !== 1 || validFiles[0]?.id !== confirmedSingleId) return;
+        submittedSingle.current = confirmedSingleId;
+        void confirmShare();
+    });
+
     return (
         <>
-            {activeBatch && <ActiveBatchPanel batch={activeBatch} />}
             {checkingBatch && files.length === 0 && <p className="mt-4 text-sm text-text-muted" role="status">Checking image processing…</p>}
             {statusError && <div className="mt-3 flex flex-wrap items-center gap-3 text-sm" role="alert">
                 <p>Unable to refresh processing status.</p>
-                <Button type="button" variant="secondary" onClick={() => { void loadActiveBatch().catch(() => null); }}>Retry</Button>
+                <Button type="button" variant="secondary" onClick={() => { void refreshQueue().catch(() => null); }}>Retry</Button>
             </div>}
-            {!checkingBatch && !activeBatch && !isSubmitting && files.length === 0 && children}
+            {!checkingBatch && !isSubmitting && files.length === 0 && children}
 
             {files.length > 0 && (
                 <section className="mt-6 rounded-card border border-border-strong bg-bg-elevated p-5" aria-labelledby="selected-images-title">
@@ -393,6 +424,9 @@ export function FinanceShareExperience({
                     </Button>
                 </section>
             )}
+            {batches.map((batch, index) => (
+                <ActiveBatchPanel key={batch.id} batch={batch} number={index + 1} />
+            ))}
         </>
     );
 }

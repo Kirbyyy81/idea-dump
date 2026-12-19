@@ -512,7 +512,7 @@ Deletion calls the tenant-scoped `finance_delete_transaction` RPC. Concurrent le
 
 ### In-app screenshot upload
 
-The Finance Screenshot picker accepts one or multiple images. A single image keeps the immediate direct upload flow: the browser sends one multipart `screenshot` file to Render with the current Supabase access token. Selecting two or more images opens the batch review and uses the durable signed-upload queue described below, with one independent OCR item and transaction outcome per image. This in-app selection avoids the Android share target when Chrome cannot pass Gallery images to the installed PWA.
+The Finance Screenshot picker accepts one or multiple images. A single image goes directly to Render when the account is idle. If the account is busy, the picker adds it to the back of the same queue as Android shares. Selecting two or more images opens the batch review and uses the durable signed-upload queue described below, with one independent OCR item and transaction outcome per image. This in-app selection avoids the Android share target when Chrome cannot pass Gallery images to the installed PWA.
 
 ```mermaid
 sequenceDiagram
@@ -738,6 +738,16 @@ Notification intake and Retry load stored starter and owner-specific extraction 
 
 Rules settings includes source-scoped notification patterns in a table with matching formats, extracted field placeholders, direction, evidence status, and enable/disable controls visible without expanding rows. The table scrolls horizontally on narrow screens. Review identifies learned fields and conflicts. The server-only confirmation wrapper commits learning atomically, preserves raw-text deletion, and excludes replay, failure, rejection, and duplicate linking. Editing or deleting the supporting transaction invalidates the affected pattern. See [notification learning and rollout](ANDROID_COMPANION.md#notification-extraction-learning).
 
+### Screenshot suggestions from manual corrections
+
+On upload, Android share and Retry, Finance looks for corrections from the same account, detected source and receipt format. Three distinct corrected screenshots per field can prefill the merchant or direction in Review. The merchant must appear on its own line below the same unique label. The original merchant and direction predictions and the amount sign must also match. An ambiguous merchant prevents both suggestions. Conflicting directions suppress direction alone.
+
+Suggestions use current confirmed transactions and the parser learning cutoff. Deleting evidence, changing it or archiving the source affects the next lookup. Payees, transfers, splits, manual rules and conflicting receipt evidence are excluded. Switching sources in Review clears unchanged suggestions. Accepting them unchanged adds no teaching evidence.
+
+Duplicate assessment sees the suggested values. Existing category memory can still supply a category. Screenshots with suggestions always require manual confirmation. The daily template job and its promotion requirements are unchanged.
+
+Apply `20261219145554_finance_source_screenshot_learning.sql` before deploying the web app and OCR worker. The new service-only lookup reads eligible corrections immediately. No backfill or scheduled run is needed. Older databases leave screenshot parsing unchanged.
+
 ### Parser learning and retired legacy rules
 
 The daily learning job continues to refresh algorithm 2 and 3 parser templates. Templates retain the existing source/receipt-format scopes, upload cutoff, shadow evidence, contradiction handling, and explicit promotion requirements. Algorithm 3 transforms consume recorded parser baselines; new baselines are captured after standard parsing and manual rules.
@@ -748,13 +758,13 @@ Rules settings omits the Rule library, including its retired legacy entries. Lea
 
 ### Shared category memory
 
-The forward migration `20261016072348_finance_category_memory.sql` introduces category classification separately from extraction templates and the retired learner. `finance_category_memories` stores a user's merchant/payee identity, expense/income direction, activation state, revision and optional explicit category override. `finance_category_evidence` stores one deliberate category choice per supporting transaction. Confirmation and ledger-edit RPCs teach only when the human changes the category. Automatic confirmation, accepting an unchanged suggestion, unrelated edits and replay never add teaching evidence. Changing a supporting transaction's identity/direction/category removes its old support; deletion cascades to its evidence.
+Category learning applies to merchants only. One deliberate category change in Review or a ledger edit can categorize the same merchant and direction across sources, screenshots and notifications. Matching uses NFKC, lowercasing and collapsed whitespace while preserving punctuation and word boundaries. Automatic confirmation, accepting an unchanged suggestion and unrelated edits add no evidence. Conflicting choices suspend assignment until the owner selects an override or removes the conflicting evidence. Disabled memories remain disabled.
 
-One correction can categorize an exact future identity across sources and intake types. Merchant matching uses NFKC, lowercasing and collapsed whitespace while preserving punctuation and word boundaries. Saved payees use their owned ID, so renaming a saved payee preserves its memory. Merchants and payees never share the same identity namespace. Different confirmed categories suspend automatic assignment until the owner selects an explicit category override or removes the conflicting support. Disabled memories remain disabled after new corrections. Archived categories cannot be applied.
+In **Finance Settings → Rules → Payee mappings**, select a saved payee and choose expense and income categories independently. Changes save immediately. Select **No mapping** to clear a choice. Mappings use the owner's saved payee ID, so they survive renames. Confirming or editing a payment never teaches a payee category. Existing active explicit payee overrides continue to apply. Historical payee evidence stays stored and has no effect on assignment or the Learned categories list.
 
-The candidate classification trigger runs after notification/screenshot extraction and manual rules. Precedence is an existing manual category, an active unambiguous category memory, then Food for expense payee notifications only. Food is created on first use if absent; archived Food is not restored automatically. Conflicted or disabled memories prevent the fallback from concealing the owner's learning choice. Missing evidence permits the normal fallback again. Existing saved transactions are never recategorized in bulk; pending items apply current memory through explicit Retry.
+Existing manual rule categories take precedence. Payee transactions then use an active manual mapping. Without a mapping, only expense notifications default to Food. Finance creates Food on first use if absent and respects archived categories. Payees never inherit same-name merchant learning. Confirmed transactions stay unchanged. Use Retry on pending items to apply current settings.
 
-Finance Settings, Rules includes Learned categories with override, pause/resume and confirmed forget controls through the server-only `/api/finance/category-memories` endpoint. Review shows learned/default assignment provenance. All new tables enable RLS and revoke browser-role access, with ownership enforced through the existing server/RPC boundary.
+Apply `20261219145610_finance_merchant_only_category_learning.sql` before deploying the updated web app. The server-only `/api/finance/payee-categories` endpoint lists active saved payees and sets or clears individual mappings under the Finance ledger lock. The `/api/finance/category-memories` endpoint manages merchant learning only. Automatic confirmation rechecks the current assignment and revision.
 
 Run `npm run test:finance-categories:db` for the disposable PostgreSQL migration/integration suite. It is also part of `npm test` and requires no project credentials. It verifies cross-intake learning, conflict handling, saved-payee rename, manual precedence, edit/delete invalidation, default Food, automatic confirmation, stale/archived categories, tenant isolation and the existing notification/duplicate-link SQL regressions. Run `npx playwright test tests/browser/finance-category-memories.spec.ts tests/browser/finance-screenshot.spec.ts tests/browser/finance-notification-patterns.spec.ts tests/browser/finance-duplicate-link.spec.ts` for desktop/mobile interaction coverage. Hosted Cron/queue execution is represented by test metadata, and separate native PostgreSQL connections are required for concurrency acceptance.
 
@@ -807,13 +817,16 @@ sequenceDiagram
     API-->>UI: Signed upload tokens
     UI->>Storage: Upload validated images
     UI->>API: Commit verified batch
-    API->>Queue: Enqueue one item per image
+    API->>API: Assign the next position for this account
+    opt First unfinished batch and no direct upload
+        API->>Queue: Enqueue one item per image
+    end
     API->>OCR: Best-effort wake request
     API-->>UI: 202 safe_to_close
     OCR->>Queue: Claim after OCR slot is available
     OCR->>Storage: Download authoritative private object
     OCR->>OCR: Validate and process
-    OCR->>Queue: Commit terminal result
+    OCR->>Queue: Save the outcome and dispatch the next batch after the final image
     OCR->>Storage: Delete and verify temporary objects
 ```
 
@@ -842,13 +855,17 @@ Share failures show a fixed support code without exposing filenames or shared te
 - Preparing a batch reserves tenant-owned private Storage paths and signed upload tokens.
 - Committing verifies uploaded objects before creating durable queue work.
 - Commit returns HTTP 202 with `safe_to_close: true`. The user may leave after this response.
-- One active batch is exposed to the user at a time. A newer accepted batch replaces earlier active transient batch state according to the database contract.
+- Each account processes batches in verified commit order. Preparing another upload leaves all earlier reservations and batches intact. Only the first unfinished batch sends messages to PGMQ. An abandoned reservation never delays the queue.
+- The picker stays available while OCR runs. Each batch shows progress and counts of added transactions, items awaiting review, duplicates and failures. Reopening Add restores the list. The last outcome clears all progress, even when items still need review.
+- Direct OCR and batch commits use the same account lock. A direct upload that finds existing work returns `409 finance_queue_active` before starting OCR. Only that response authorizes the browser to send the same selection to the queue automatically. A failed commit response can be retried with its original reservation and batch IDs.
 - Each queue item has a processing lease and fenced attempt ID.
 - A recoverable first failure can retry immediately. The maximum is two attempts.
 - Exact image duplicates skip OCR.
 - Terminal item states are auto-confirmed, review required, duplicate, or failed.
 - When all items are terminal, Render deletes and verifies the temporary Storage objects before removing transient batch state.
 - Failed cleanup remains recoverable on a later queue wake.
+
+Apply `20261219145624_finance_screenshot_fifo.sql` before deploying the OCR service and then the web application. The migration adopts any existing active batch without sending its messages again. The new `finance-share-lease-recovery` job runs every two minutes. It releases abandoned direct uploads after ten minutes and removes commit receipts two hours after completion once their summaries have cleared. Receipts contain identifiers and timing information. Temporary images follow the existing cleanup schedule.
 
 The share wake request is an optimization. Durable queue and database state remain authoritative if the wake call fails or the Render service restarts.
 
@@ -953,7 +970,7 @@ All Finance API handlers are dynamic and return JSON.
 | `/api/finance/rules` | GET, POST, PUT, DELETE | Rule library management. GET also returns an empty suggestions array and the safe learning summary so Settings needs one read. |
 | `/api/finance/share-batches/prepare` | POST | Reserve a batch and return signed upload details. |
 | `/api/finance/share-batches/commit` | POST | Verify uploads, queue them, and return 202. |
-| `/api/finance/share-batches/active` | GET | Return the verified user's current active transient batch. |
+| `/api/finance/share-batches/active` | GET | Return the ordered `batches` list and the first unfinished batch in `data` for older clients. |
 | `/api/finance/upload` | POST | Retired. Returns 410 because direct OCR is handled by Render. |
 
 ### Browser payload policy

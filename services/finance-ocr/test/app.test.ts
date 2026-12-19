@@ -32,6 +32,8 @@ function dependencies() {
     const repository = {
         authenticate: vi.fn().mockResolvedValue({ id: 'user-1' }),
         canAccessFinance: vi.fn().mockResolvedValue(true),
+        beginDirectOcr: vi.fn().mockResolvedValue(true),
+        endDirectOcr: vi.fn().mockResolvedValue(false),
     } as unknown as FinanceRepository;
     return {
         repository,
@@ -56,6 +58,22 @@ function queueRepository() {
 }
 
 describe('service HTTP boundary', () => {
+    it('returns a distinct queue response before reading an image and only releases its own slot', async () => {
+        const deps = dependencies();
+        const app = await buildApp(config, deps, { logger: false });
+        const send = () => app.inject({ method: 'POST', url: '/v1/finance/ocr', headers: { authorization: 'Bearer token' } });
+        vi.mocked(deps.repository.beginDirectOcr).mockResolvedValueOnce(false);
+        const busy = await send();
+        expect(busy.statusCode).toBe(409);
+        expect(busy.json().code).toBe('finance_queue_active');
+        expect(deps.repository.endDirectOcr).not.toHaveBeenCalled();
+        expect(deps.recognize).not.toHaveBeenCalled();
+        const idle = await send();
+        expect(idle.statusCode).toBe(415);
+        expect(deps.repository.endDirectOcr).toHaveBeenCalledWith('user-1', idle.headers['x-request-id']);
+        await app.close();
+    });
+
     it('serves health without authentication', async () => {
         const deps = dependencies();
         const app = await buildApp(config, deps, { logger: false });

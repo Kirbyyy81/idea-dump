@@ -271,18 +271,18 @@ export async function buildApp(
                 rate.retryAfterSeconds,
             );
         }
-        const release = capacity.tryAcquire();
-        if (!release) {
-            throw safeError(
-                503,
-                'ocr_busy',
-                'Screenshot reading is busy. Please retry shortly.',
-                true,
-                'capacity',
-                config.busyRetryAfterSeconds,
-            );
+        // Serialize the account decision with verified batch commits on every worker.
+        if (!await dependencies.repository.beginDirectOcr(user.id, request.id)) {
+            throw safeError(409, 'finance_queue_active', 'Add this screenshot to the active queue.', false, 'capacity');
         }
+        const release = capacity.tryAcquire();
         try {
+            if (!release) {
+                throw safeError(
+                    503, 'ocr_busy', 'Screenshot reading is busy. Please retry shortly.',
+                    true, 'capacity', config.busyRetryAfterSeconds,
+                );
+            }
             // Acquire capacity before multipart buffering and Sharp's full
             // decode so concurrent requests cannot each allocate a large raw
             // pixel buffer on the 512 MB free instance.
@@ -308,7 +308,13 @@ export async function buildApp(
                 },
             });
         } finally {
-            release();
+            release?.();
+            try {
+                if (await dependencies.repository.endDirectOcr(user.id, request.id)) queueConsumer?.wake();
+            } catch {
+                // Recovery expires the lease. Never turn a saved result into a retry.
+                request.log.warn({ stage: 'direct_ocr_release' }, 'Direct OCR lease left for recovery');
+            }
         }
     });
 

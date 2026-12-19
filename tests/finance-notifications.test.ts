@@ -4,6 +4,7 @@ import type { FinanceNotificationEventInput } from '@/lib/types';
 import { parseFinanceNotificationRequest } from '@/lib/finance/notifications/schemas';
 import { parseFinanceNotification as parseRawNotification } from '@/lib/finance/notifications/parser';
 import { notificationPayloadDigest } from '@/lib/finance/notifications/replay';
+import { learnNotificationPattern } from '@/lib/finance/notifications/learning';
 
 const fixture = (text = 'Alex Tan has transferred RM 25.90 to you. Tap here to check the transaction details'): FinanceNotificationEventInput => ({
     client_event_id: '00000000-0000-4000-8000-000000000001',
@@ -73,12 +74,34 @@ describe('Finance notification intake', () => {
     it('keeps unsupported transaction wording reviewable without guessing direction', () => {
         expect(parseFinanceNotification(fixture('Payment received RM 10.00')).payload).toMatchObject({ amount: 10, direction: null });
     });
-    it('bounds fields and rejects unrelated apps and UOB until validated', () => {
+    it('accepts installed app identifiers and bounds notification fields', () => {
         expect(parseFinanceNotificationRequest(fixture())).toHaveProperty('data');
-        expect(parseFinanceNotificationRequest({ ...fixture(), source_package: 'com.uob.mightymy' })).toHaveProperty('error');
-        expect(parseFinanceNotificationRequest({ ...fixture(), source_package: 'com.example.chat' })).toHaveProperty('error');
+        for (const source_package of ['com.uob.mightymy', 'my.example.Wallet_2']) {
+            expect(parseFinanceNotificationRequest({ ...fixture(), source_package })).toHaveProperty('data.source_package', source_package);
+        }
+        for (const source_package of ['*', 'wallet', 'com.example..Wallet', 'com.example.2Wallet', 'com.wallet\n', 'com.' + 'a'.repeat(252)]) {
+            expect(parseFinanceNotificationRequest({ ...fixture(), source_package })).toHaveProperty('error');
+        }
         expect(parseFinanceNotificationRequest(fixture('x'.repeat(8193)))).toHaveProperty('error');
         expect(parseFinanceNotificationRequest({ ...fixture(), captured_at: '2026-09-25' })).toHaveProperty('error');
+    });
+    it('learns a linked app format after review and keeps it scoped to that app and source', () => {
+        const userId = '00000000-0000-4000-8000-000000000003';
+        const event = { ...fixture('Payment of RM 25.90 at Sunrise Cafe'), source_package: 'my.example.Wallet_2' };
+        const result = parseFinanceNotification(event);
+        expect(result).toMatchObject({ status: 'review', payload: { direction: null, source_id: event.source_id } });
+        const learned = learnNotificationPattern(event, {
+            ...result.payload!, amount: 25.90, direction: 'expense', merchant: 'Sunrise Cafe',
+        }, notificationPatterns, userId);
+        expect(learned).not.toBeNull();
+        const pattern = {
+            ...notificationPatterns[0], ...learned!, user_id: userId, source_id: event.source_id,
+            source_package: event.source_package, origin: 'learned' as const,
+        };
+        const read = (input: FinanceNotificationEventInput) => parseRawNotification(input, [...notificationPatterns, pattern], userId);
+        expect(read(event).payload).toMatchObject({ amount: 25.90, direction: 'expense', merchant: 'Sunrise Cafe' });
+        expect(read({ ...event, source_package: 'my.example.otherWallet' }).payload?.direction).toBeNull();
+        expect(read({ ...event, source_id: userId }).payload?.direction).toBeNull();
     });
     it('normalizes timestamp representations before computing the replay digest', () => {
         const a = fixture();

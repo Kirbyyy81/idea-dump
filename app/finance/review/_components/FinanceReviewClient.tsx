@@ -117,6 +117,22 @@ function formFromCandidate(candidate: FinanceReviewCandidate, today: string): Re
     };
 }
 
+function changeReviewSource(form: ReviewForm, candidate: FinanceReviewCandidate, sourceId: string) {
+    const next = { ...form, source_id: sourceId };
+    const p = candidate.payload;
+    const fields = p.screenshot_suggestions;
+    let needsDirection = false;
+    if (fields?.length && form.source_id === p.source_id && sourceId !== p.source_id) {
+        if (fields.includes('merchant') && form.merchant === p.merchant) next.merchant = '';
+        if (fields.includes('direction') && form.direction === p.direction) {
+            next.direction = 'expense';
+            needsDirection = true;
+        }
+        if (p.category_assignment?.origin === 'learned' && form.category_id === p.category_id) next.category_id = '';
+    }
+    return { form: next, needsDirection };
+}
+
 function duplicateOutcome(candidate: FinanceReviewCandidate) {
     return candidate.duplicate_outcome
         || (candidate.payload.duplicate_transaction_id ? 'possible' : 'none');
@@ -201,7 +217,13 @@ export function FinanceReviewClient({
     );
 
     const setReviewField = <Key extends keyof ReviewForm>(key: Key, value: ReviewForm[Key]) => {
-        setForm((current) => current ? { ...current, [key]: value } : current);
+        if (key === 'source_id' && selected && form && typeof value === 'string') {
+            const changed = changeReviewSource(form, selected, value);
+            setForm(changed.form);
+            if (changed.needsDirection) setIsDirectionProposalPending(true);
+        } else {
+            setForm((current) => current ? { ...current, [key]: value } : current);
+        }
         setFieldErrors((current) => {
             if (!current[key as FinanceTransactionField]) return current;
             const next = { ...current };
@@ -393,11 +415,13 @@ export function FinanceReviewClient({
                 const edits = Object.fromEntries(Object.entries(form).filter(([field, value]) =>
                     field !== 'allow_duplicate' && field !== 'duplicate_override_reason'
                     && value !== original[field as keyof ReviewForm]));
+                const retried = formFromCandidate(refreshed, today);
+                const changed = changeReviewSource(retried, refreshed, typeof edits.source_id === 'string' ? edits.source_id : retried.source_id);
                 pendingDraftRef.current = {
                     candidateId: selected.id,
-                    form: { ...formFromCandidate(refreshed, today), ...edits },
+                    form: { ...changed.form, ...edits },
                     isDirectionProposalPending: !('direction' in edits || (!selected.payload.direction && !isDirectionProposalPending))
-                        && !refreshed.payload.direction,
+                        && (!refreshed.payload.direction || changed.needsDirection),
                     isDateProposalPending: !('transaction_date' in edits || (!selected.payload.transaction_date && !isDateProposalPending))
                         && !refreshed.payload.transaction_date,
                     newSourceName,
@@ -473,7 +497,13 @@ export function FinanceReviewClient({
                                 )}
                                 {selected.payload.matched_rule_names.length > 0 && <p className="mt-3 text-sm text-text-muted">Matched: {selected.payload.matched_rule_names.join(', ')}</p>}
                                 {selected.intake?.source === 'notification' ? <p className="mt-2 text-xs text-text-muted">Bank notification. {selected.intake.notification?.date_provenance === 'posted_at' ? 'Date suggested from notification time in Malaysia. Verify before confirming.' : selected.intake.notification?.date_provenance === 'notification_text' ? 'Date read from notification.' : 'Transaction date unavailable.'}</p> : <p className="mt-2 text-xs text-text-muted">OCR confidence: {selected.intake?.ocr_confidence === null || selected.intake?.ocr_confidence === undefined ? 'Unavailable' : `${Math.round(selected.intake.ocr_confidence)}%`} Â· Normalizer version: {selected.intake?.normalizer_version ?? 'Legacy'}</p>}
-                                {selected.payload.category_assignment?.origin === 'learned' ? <p className="mt-2 text-sm text-text-muted">{selected.payload.category_assignment.status === 'applied' ? 'Category learned from your corrections.' : 'Category learning is paused or needs a consistent category choice.'}</p> : null}
+                                {selected.payload.screenshot_suggestions?.length && form.source_id === selected.payload.source_id ? (
+                                    <p className="mt-2 text-sm text-text-muted">
+                                        Check the {selected.payload.screenshot_suggestions.join(' and ')} suggested from your corrections for this source.
+                                    </p>
+                                ) : null}
+                                {selected.payload.category_assignment?.origin === 'learned' && (selected.payload.category_id ?? '') === form.category_id ? <p className="mt-2 text-sm text-text-muted">{selected.payload.category_assignment.status === 'applied' ? 'Category learned from your corrections.' : 'Category learning is paused or needs a consistent category choice.'}</p> : null}
+                                {selected.payload.category_assignment?.origin === 'payee_mapping' && form.category_id === selected.payload.category_id ? <p className="mt-2 text-sm text-text-muted">Category set by your payee mapping.</p> : null}
                                 {selected.payload.category_assignment?.origin === 'payee_default' ? <p className="mt-2 text-sm text-text-muted">Food is the default for expense payments to payees.</p> : null}
                                 {selected.intake?.source === 'notification' ? <NotificationExtractionStatus trace={selected.payload.notification_extraction} /> : null}
                                 <FinanceFormErrorSummary errors={fieldErrors} />

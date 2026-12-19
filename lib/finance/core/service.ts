@@ -29,9 +29,10 @@ import {
     getFinanceShareObjectInfo,
     getFinanceShareUploadReservation,
     getFinanceLearningSummary,
+    getScreenshotReviewSuggestions,
     listFinanceShadowRules,
     listFinanceShadowRuleSources,
-    getOwnedActiveFinanceShareBatch,
+    hasFinanceShareCommit,
     getManualFinanceTransactionByIdempotencyKey,
     getOwnedFinanceCategory,
     getOwnedFinanceSource,
@@ -93,6 +94,7 @@ import {
 import { normalizeFinanceTransaction } from '@/lib/finance/core/auth';
 import { financeShadowSourceIds, toFinanceShadowRules } from '@/lib/finance/shadowRules';
 import { FinanceFieldErrors, getFinanceMonthRange, getLocalFinanceMonth, normalizeFinanceDate } from '@/lib/finance/core/values';
+import { applyScreenshotReviewSuggestions } from '@/lib/finance/ocr/reviewSuggestions';
 import { parseFinanceText } from '@/lib/finance/ocr/parser';
 import { FINANCE_V1_CURRENCY } from '@/lib/finance/core/constants';
 import { getFinanceCandidateReference } from '@/lib/finance/core/auth';
@@ -826,6 +828,7 @@ export async function resolveFinanceReviewCandidateForUser(
                 : (fieldTemplatesResult.data || []) as unknown as FinanceOcrFieldTemplate[],
             candidate.intake?.receipt_processing ?? candidate.payload.receipt_processing,
         );
+        await applyScreenshotReviewSuggestions(parsed, userId, normalizedText, getScreenshotReviewSuggestions);
         const { error: sourceEvidenceError } = await updateFinanceIntakeSourceEvidence(
             userId,
             candidate.intake_item_id,
@@ -1011,8 +1014,7 @@ export async function commitFinanceShareBatchForUser(
             reservationResult.error.code === 'P0002'
             || reservationResult.error.message?.includes('FINANCE_SHARE_RESERVATION_NOT_FOUND')
         ) {
-            const active = await getOwnedActiveFinanceShareBatch(userId);
-            if (active && active.id === input.batch_id) {
+            if (await hasFinanceShareCommit(userId, input.batch_id, input.reservation_id)) {
                 return { batch_id: input.batch_id, wake_requested: await wakeFinanceShareQueue() };
             }
         }
