@@ -31,6 +31,8 @@ test('previews both entries and explicitly saves a reusable transfer rule', asyn
     await page.keyboard.press('Tab'); await expect(rule).toBeFocused(); await page.keyboard.press('Space');
     await expect(rule).toHaveAttribute('aria-checked', 'true');
     await expect(region.getByText(/within 10 minutes/)).toBeVisible();
+    await expect(region.getByText(/same transaction date/)).toBeVisible();
+    await expect(region.getByText(/sets both categories to Internal Transfer/)).toBeVisible();
     await expect(region.getByText(/Other entry: TNG · Incoming RM\s*100\.00 · My Ryt/)).toBeVisible();
     const bounds = await rule.boundingBox(); const regionBounds = await region.boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(regionBounds!.x + regionBounds!.width);

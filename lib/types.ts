@@ -885,7 +885,7 @@ export type FinanceScreenshotReviewInput = {
 export interface FinanceCandidatePayload extends FinanceForeignDetails {
     screenshot_suggestions?: ('merchant' | 'direction')[];
     category_assignment?: {
-        origin: 'manual' | 'learned' | 'payee_default' | 'payee_mapping';
+        origin: 'manual' | 'learned' | 'payee_default' | 'payee_mapping' | 'internal_transfer';
         status?: 'applied' | 'disabled' | 'conflict' | 'category_unavailable';
         rule_id?: string;
         memory_id?: string;

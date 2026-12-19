@@ -504,6 +504,7 @@ export function FinanceReviewClient({
                                 ) : null}
                                 {selected.payload.category_assignment?.origin === 'learned' && (selected.payload.category_id ?? '') === form.category_id ? <p className="mt-2 text-sm text-text-muted">{selected.payload.category_assignment.status === 'applied' ? 'Category learned from your corrections.' : 'Category learning is paused or needs a consistent category choice.'}</p> : null}
                                 {selected.payload.category_assignment?.origin === 'payee_mapping' && form.category_id === selected.payload.category_id ? <p className="mt-2 text-sm text-text-muted">Category set by your payee mapping.</p> : null}
+                                {selected.payload.category_assignment?.origin === 'internal_transfer' && form.category_id === selected.payload.category_id ? <p className="mt-2 text-sm text-text-muted">A saved transfer rule set this category. Once confirmed, this entry counts toward totals until linked.</p> : null}
                                 {selected.payload.category_assignment?.origin === 'payee_default' ? <p className="mt-2 text-sm text-text-muted">Food is the default for expense payments to payees.</p> : null}
                                 {selected.intake?.source === 'notification' ? <NotificationExtractionStatus trace={selected.payload.notification_extraction} /> : null}
                                 <FinanceFormErrorSummary errors={fieldErrors} />
