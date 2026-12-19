@@ -90,7 +90,14 @@ export function FinanceTransactionEditor({
         ? formatFinanceForeignDetails(form.amount, initialTransaction)
         : null;
     const [fieldErrors, setFieldErrors] = useState<FinanceFieldErrors>({});
-    const [isSaving, setIsSaving] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isRefreshingTransfer, startTransferRefresh] = useTransition();
+    const isSaving = isSubmitting || isRefreshingTransfer;
+    const savedTags = initialTransaction?.tags ?? [];
+    const hasUnsavedChanges = initialTransaction && form && (
+        JSON.stringify(form) !== JSON.stringify(createFinanceTransactionEditForm(initialTransaction))
+        || savedTags.length !== tagIds.length || savedTags.some(tag => !tagIds.includes(tag.id))
+    );
     const [isRetrying, startRetryTransition] = useTransition();
 
     const sourceOptions = useMemo(() => {
@@ -158,7 +165,7 @@ export function FinanceTransactionEditor({
         const amount = toPositiveFinanceAmount(form.amount);
         if (amount === null) return;
         setFieldErrors({});
-        setIsSaving(true);
+        setIsSubmitting(true);
         try {
             let categoryId = form.category_id;
             const persistedCategory = await persistVirtualDefaultCategory(categoryId);
@@ -200,7 +207,7 @@ export function FinanceTransactionEditor({
                 showError(error instanceof Error ? error.message : 'Could not save transaction');
             }
         } finally {
-            setIsSaving(false);
+            setIsSubmitting(false);
         }
     };
 
@@ -286,9 +293,9 @@ export function FinanceTransactionEditor({
                                     <Button type="submit" isLoading={isSaving} disabled={isSaving || splitStale || Boolean(initialSplit && !splitDraftBalances(parts, form.amount))}>
                                         Save changes
                                     </Button>
-                            </div> : <FinanceTransferLink kind="transaction" id={initialTransaction.id} transfer={initialTransaction.transfer} disabled={isSaving} onBusyChange={setIsSaving}
-                                blockedReason={!initialTransaction.transfer_id && form && JSON.stringify(form) !== JSON.stringify(createFinanceTransactionEditForm(initialTransaction)) ? 'Save your changes before linking a transfer.' : undefined}
-                                onChanged={() => router.refresh()} actions={<>
+                            </div> : <FinanceTransferLink kind="transaction" id={initialTransaction.id} transfer={initialTransaction.transfer} disabled={isSaving} onBusyChange={setIsSubmitting}
+                                blockedReason={hasUnsavedChanges ? (initialTransaction.transfer_id ? 'Save your changes before unlinking a transfer.' : 'Save your changes before linking a transfer.') : undefined}
+                                onChanged={() => startTransferRefresh(() => router.refresh())} actions={<>
                                     <Link href="/finance/transactions" className="btn-secondary">
                                         Cancel
                                     </Link>

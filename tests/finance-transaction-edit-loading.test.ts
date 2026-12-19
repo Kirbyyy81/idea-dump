@@ -15,6 +15,20 @@ beforeEach(() => {
 });
 
 describe('transaction edit data loading', () => {
+    it('selects the updated timestamp used to reset the editor after transfer linking', async () => {
+        const updated_at = '2026-12-19T16:32:57.674554Z';
+        database.maybeSingle.mockImplementation(async () => {
+            const fields = database.select.mock.calls[0][0] as string;
+            return { error: null, data: {
+                id: 'transaction-1', amount: 100, status: 'confirmed', transfer_id: 'transfer-1',
+                category_id: 'internal-transfer', ...(fields.split(', ').includes('updated_at') && { updated_at }),
+            } };
+        });
+        const linked = await getFinanceTransactionForUser('user-1', 'transaction-1');
+        expect(linked.updated_at).toBe(updated_at);
+        expect(createFinanceTransactionEditForm(linked).category_id).toBe('internal-transfer');
+    });
+
     it('loads the saved payee and archived reference labels through the real service and repository', async () => {
         database.maybeSingle.mockImplementation(async () => {
             const selection = database.select.mock.calls[0][0] as string;

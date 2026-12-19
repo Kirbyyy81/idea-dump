@@ -71,10 +71,9 @@ export function FinanceTransferLink({ kind, id, transfer, disabled, blockedReaso
                 <p className="text-sm text-text-secondary">Both entries are excluded from income, expenses and budgets. Unlinking counts them again and keeps their current categories.</p>
                 <div className="flex flex-wrap gap-2">
                     <Link className="btn-secondary" href={`/finance/transactions/edit?id=${encodeURIComponent(transfer.outgoing_transaction_id === id ? transfer.incoming_transaction_id : transfer.outgoing_transaction_id)}`}>View other entry</Link>
-                    <Button type="button" variant="secondary" disabled={busy || disabled} isLoading={busy} onClick={() => void unlink()}>Unlink transfer</Button>
+                    <Button type="button" variant="secondary" disabled={busy || disabled || Boolean(blockedReason)} isLoading={busy} onClick={() => void unlink()}>Unlink transfer</Button>
                 </div>
             </> : <>
-                {blockedReason && <p className="text-sm text-text-secondary">{blockedReason}</p>}
                 {open && options && <>
                     <p className="text-sm">This entry: {options.entry.source_name ? `${options.entry.source_name} · ` : ''}{options.entry.direction === 'expense' ? 'Outgoing' : 'Incoming'} {formatCurrency(options.entry.amount, options.entry.currency)} · {options.entry.party_name} · {options.entry.transaction_date}</p>
                     {options.options.length ? <>
@@ -91,6 +90,7 @@ export function FinanceTransferLink({ kind, id, transfer, disabled, blockedReaso
                     </> : <p role="status" className="text-sm text-text-secondary">No matching entry from another account within one day. Both entries are required before the transfer can be excluded.</p>}
                 </>}
             </>}
+            {blockedReason && <p role="status" className="text-sm text-text-secondary">{blockedReason}</p>}
             {error && <p role="alert" className="text-sm text-error">{error}</p>}
         </div>}
     </section>;
