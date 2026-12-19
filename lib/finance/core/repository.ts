@@ -705,12 +705,23 @@ export async function commitFinanceShareBatch(
     });
 }
 
-export async function getOwnedActiveFinanceShareBatch(userId: string) {
-    const { data, error } = await createAdminClient().rpc('finance_get_active_share_batch_v1', {
+export async function getOwnedActiveFinanceShareBatches(userId: string) {
+    const { data, error } = await createAdminClient().rpc('finance_get_share_queue_v1', {
         p_user_id: userId,
     });
     if (error) throw error;
-    return data && typeof data === 'object' ? data as Record<string, unknown> : null;
+    if (!Array.isArray(data)) throw new Error('Invalid Finance queue');
+    return data as unknown[];
+}
+
+export async function hasFinanceShareCommit(userId: string, batchId: string, reservationId: string) {
+    const { data, error } = await createAdminClient().rpc('finance_share_commit_exists_v1', {
+        p_user_id: userId,
+        p_batch_id: batchId,
+        p_reservation_id: reservationId,
+    });
+    if (error) throw error;
+    return data === true;
 }
 
 function financeDateWithOffset(value: string, offset: number) {

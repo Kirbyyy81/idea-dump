@@ -95,7 +95,7 @@ export function commitFinanceShareBatch(batchId: string, reservationId: string) 
 }
 
 export function getActiveFinanceShareBatch(signal?: AbortSignal) {
-    return financeApiRequest<{ data: FinanceShareBatch | null }>(
+    return financeApiRequest<{ data: FinanceShareBatch | null; batches?: FinanceShareBatch[] }>(
         '/api/finance/share-batches/active',
         { signal },
         { fallbackMessage: 'Could not load the active shared batch' }

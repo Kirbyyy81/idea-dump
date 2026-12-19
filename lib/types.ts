@@ -1417,7 +1417,7 @@ export interface FinanceSourceDetectionSignal {
     template_status?: Extract<FinanceParserTemplateStatus, 'active' | 'shadow'>;
 }
 
-export type FinanceShareBatchStatus = 'QUEUED' | 'PROCESSING' | 'CLEANING_UP';
+export type FinanceShareBatchStatus = 'WAITING' | 'COMPLETED' | 'QUEUED' | 'PROCESSING' | 'CLEANING_UP';
 
 export type FinanceShareBatchItemStatus =
     | 'QUEUED'

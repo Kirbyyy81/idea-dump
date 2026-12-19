@@ -310,6 +310,22 @@ export class SupabaseFinanceRepository implements FinanceRepository, ShareQueueR
         return data === true || result.allowed === true || result.finance_user_can_access_module_v1 === true;
     }
 
+    async beginDirectOcr(userId: string, attemptId: string) {
+        const { data, error } = await this.secretClient.rpc('finance_begin_direct_ocr_v1', {
+            p_user_id: userId, p_attempt_id: attemptId,
+        });
+        if (error || typeof data !== 'boolean') throw new RepositoryError('begin_direct_ocr', error);
+        return data;
+    }
+
+    async endDirectOcr(userId: string, attemptId: string) {
+        const { data, error } = await this.secretClient.rpc('finance_end_direct_ocr_v1', {
+            p_user_id: userId, p_attempt_id: attemptId,
+        });
+        if (error) throw new RepositoryError('end_direct_ocr', error);
+        return data === true;
+    }
+
     async beginIntake(input: Parameters<FinanceRepository['beginIntake']>[0]) {
         const { data, error } = await this.secretClient.rpc('finance_begin_screenshot_intake_v2', {
             p_user_id: input.userId,

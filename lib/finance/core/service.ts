@@ -32,7 +32,7 @@ import {
     getScreenshotReviewSuggestions,
     listFinanceShadowRules,
     listFinanceShadowRuleSources,
-    getOwnedActiveFinanceShareBatch,
+    hasFinanceShareCommit,
     getManualFinanceTransactionByIdempotencyKey,
     getOwnedFinanceCategory,
     getOwnedFinanceSource,
@@ -1014,8 +1014,7 @@ export async function commitFinanceShareBatchForUser(
             reservationResult.error.code === 'P0002'
             || reservationResult.error.message?.includes('FINANCE_SHARE_RESERVATION_NOT_FOUND')
         ) {
-            const active = await getOwnedActiveFinanceShareBatch(userId);
-            if (active && active.id === input.batch_id) {
+            if (await hasFinanceShareCommit(userId, input.batch_id, input.reservation_id)) {
                 return { batch_id: input.batch_id, wake_requested: await wakeFinanceShareQueue() };
             }
         }

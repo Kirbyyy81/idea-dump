@@ -74,6 +74,8 @@ export interface OcrSuccessData {
 export interface FinanceRepository {
     authenticate(accessToken: string): Promise<AuthenticatedUser | null>;
     canAccessFinance(userId: string): Promise<boolean>;
+    beginDirectOcr(userId: string, attemptId: string): Promise<boolean>;
+    endDirectOcr(userId: string, attemptId: string): Promise<boolean>;
     beginIntake(input: {
         userId: string;
         imageHash: string;

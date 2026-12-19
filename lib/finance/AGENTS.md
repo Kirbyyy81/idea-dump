@@ -31,6 +31,7 @@
 - Store current budget settings on `finance_budgets` with typed source/category/tag selections in `finance_budget_filters`. Keep cycle history to totals and settings snapshots, without a breakdown table. Freeze configuration snapshots on cycles; do not reintroduce configuration-version tables. For storage migrations, also run `supabase/tests/finance_budget_settings_migration.test.sql` against a disposable calendar-start baseline and `supabase/tests/finance_budget_filters_migration.test.sql` against a disposable current-settings baseline before the normal lifecycle suite.
 - New weekly/monthly budgets default to Monday/the 1st in the captured time zone and can include the current period before today. Keep customization optional and preserve existing schedules and restore boundaries.
 
+- Preserve per-account FIFO order for verified screenshot batches, including retries and uploads from other devices. Only the first unfinished batch may have PGMQ messages. Count all terminal outcomes and keep file cleanup independent. Run `npm run test:finance-share` (includes the isolated queue database test), the Finance OCR suite and `npx playwright test tests/browser/finance-share.spec.ts tests/browser/finance-screenshot.spec.ts` after queue changes.
 - Run `npm run test:finance-security`, `npm run test:finance-idempotency`, `npm run test:finance-ordering`, and `npm run test:finance-share` after Finance structural changes.
 - When code shared with the OCR service changes, also run the Finance OCR validation from `services/finance-ocr/`.
 

@@ -480,6 +480,28 @@ describe('durable Finance share queue consumer', () => {
         expect(repo.finishShareBatchCleanup).toHaveBeenCalledWith(cleanup);
     });
 
+    it('starts the next claim before slow cleanup and rechecks a wake racing an empty claim', async () => {
+        let finish!: () => void;
+        const slow = new Promise<void>(resolve => { finish = resolve; });
+        const repo = repository({
+            claimShareQueueItem: vi.fn()
+                .mockResolvedValueOnce({ kind: 'cleanup', cleanup: { batchId: randomUUID(), cleanupAttemptId: randomUUID(), storagePaths: [] } })
+                .mockImplementationOnce(async () => {
+                    instance.wake();
+                    return { kind: 'empty' };
+                })
+                .mockResolvedValue({ kind: 'empty' }),
+            deleteShareObjects: vi.fn().mockReturnValue(slow),
+        });
+        const { instance } = consumer(repo);
+        instance.wake();
+        await vi.waitFor(() => expect(repo.claimShareQueueItem).toHaveBeenCalledTimes(3));
+        expect(repo.finishShareBatchCleanup).not.toHaveBeenCalled();
+        finish();
+        await instance.stop();
+        expect(repo.finishShareBatchCleanup).toHaveBeenCalledOnce();
+    });
+
     it('recovers a leased cleanup even when no OCR message remains', async () => {
         const cleanup = {
             batchId: randomUUID(),
