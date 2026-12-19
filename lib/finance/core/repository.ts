@@ -1,4 +1,4 @@
-import type { FinanceScreenshotReviewInput } from '@/lib/types';
+import type { FinancePayeeCategoryUpdate, FinanceScreenshotReviewInput } from '@/lib/types';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { FinanceCategory, FinanceSplitAllocation, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
@@ -456,6 +456,13 @@ export async function updateFinanceTransaction(
 export function autoConfirmFinanceScreenshot(userId: string, candidateId: string) {
     return createAdminClient().rpc('finance_auto_confirm_screenshot', {
         p_user_id: userId, p_candidate_id: candidateId,
+    });
+}
+
+export function financePayeeCategorySettings(userId: string, input?: FinancePayeeCategoryUpdate) {
+    return createAdminClient().rpc('finance_payee_category_settings', {
+        p_user_id: userId, p_payee_id: input?.payee_id ?? null,
+        p_direction: input?.direction ?? null, p_category_id: input?.category_id ?? null,
     });
 }
 

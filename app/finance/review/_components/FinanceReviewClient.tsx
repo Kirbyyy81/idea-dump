@@ -503,6 +503,7 @@ export function FinanceReviewClient({
                                     </p>
                                 ) : null}
                                 {selected.payload.category_assignment?.origin === 'learned' && (selected.payload.category_id ?? '') === form.category_id ? <p className="mt-2 text-sm text-text-muted">{selected.payload.category_assignment.status === 'applied' ? 'Category learned from your corrections.' : 'Category learning is paused or needs a consistent category choice.'}</p> : null}
+                                {selected.payload.category_assignment?.origin === 'payee_mapping' && form.category_id === selected.payload.category_id ? <p className="mt-2 text-sm text-text-muted">Category set by your payee mapping.</p> : null}
                                 {selected.payload.category_assignment?.origin === 'payee_default' ? <p className="mt-2 text-sm text-text-muted">Food is the default for expense payments to payees.</p> : null}
                                 {selected.intake?.source === 'notification' ? <NotificationExtractionStatus trace={selected.payload.notification_extraction} /> : null}
                                 <FinanceFormErrorSummary errors={fieldErrors} />

@@ -885,7 +885,7 @@ export type FinanceScreenshotReviewInput = {
 export interface FinanceCandidatePayload extends FinanceForeignDetails {
     screenshot_suggestions?: ('merchant' | 'direction')[];
     category_assignment?: {
-        origin: 'manual' | 'learned' | 'payee_default';
+        origin: 'manual' | 'learned' | 'payee_default' | 'payee_mapping';
         status?: 'applied' | 'disabled' | 'conflict' | 'category_unavailable';
         rule_id?: string;
         memory_id?: string;
@@ -912,6 +912,19 @@ export interface FinanceCandidatePayload extends FinanceForeignDetails {
     parser_template_baseline?: FinanceParserTemplateBaseline;
     receipt_processing?: FinanceReceiptProcessing;
     duplicate_transaction_id: string | null;
+}
+
+export interface FinancePayeeMapping {
+    id: string;
+    name: string;
+    expense: string | null;
+    income: string | null;
+}
+
+export interface FinancePayeeCategoryUpdate {
+    payee_id: string;
+    direction: FinanceTransactionDirection;
+    category_id: string | null;
 }
 
 export interface FinanceCategoryMemory {

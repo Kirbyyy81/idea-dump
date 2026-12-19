@@ -25,11 +25,12 @@ import { CategoryMemoriesPanel } from './CategoryMemoriesPanel';
 import { FinanceSettingsPanelLayout } from './FinanceSettingsPanelLayout';
 import { LearningSummaryPanel } from './LearningSummaryPanel';
 import { NotificationPatternsPanel } from './NotificationPatternsPanel';
+import { PayeeMappingsPanel } from './PayeeMappingsPanel';
 import { RulesSettingsSection } from './RulesSettingsSection';
 
 type MatchType = FinanceRule['match_type'];
 type RuleWithRelations = FinanceRuleView;
-type RulesSection = 'new-rule' | 'notification-patterns' | 'learned-categories' | 'learning';
+type RulesSection = 'new-rule' | 'notification-patterns' | 'learned-categories' | 'payee-mappings' | 'learning';
 
 const initialForm = {
     name: '',
@@ -250,6 +251,9 @@ export function RulesSettingsPanel() {
                 </RulesSettingsSection>
                 <RulesSettingsSection title="Learned categories" expanded={openSection === 'learned-categories'} onToggle={() => toggleSection('learned-categories')}>
                     <CategoryMemoriesPanel />
+                </RulesSettingsSection>
+                <RulesSettingsSection title="Payee mappings" expanded={openSection === 'payee-mappings'} onToggle={() => toggleSection('payee-mappings')}>
+                    {openSection === 'payee-mappings' && <PayeeMappingsPanel />}
                 </RulesSettingsSection>
                 <RulesSettingsSection title="Learning" expanded={openSection === 'learning'} onToggle={() => toggleSection('learning')}>
                     <LearningSummaryPanel isLoading={isLoading} summary={learning} shadowRules={shadowRules} onRefresh={() => void loadData()} />

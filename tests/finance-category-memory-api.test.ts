@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import { FinanceServiceError } from '@/lib/finance/core/errors';
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), settings: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), settings: vi.fn(), mappings: vi.fn() }));
 vi.mock('@/lib/rbac/guards', () => ({ authorizeSessionModule: mocks.auth }));
-vi.mock('@/lib/finance/categoryLearning', () => ({ categoryMemorySettings: mocks.settings }));
+vi.mock('@/lib/finance/categoryLearning', () => ({ categoryMemorySettings: mocks.settings, payeeCategorySettings: mocks.mappings }));
+import { GET as getMappings, PATCH as setMapping } from '@/app/api/finance/payee-categories/route';
 import { GET, PATCH } from '@/app/api/finance/category-memories/route';
 
 const id = '52000000-0000-4000-8000-000000000001';
@@ -38,5 +39,25 @@ describe('learned category settings API', () => {
         const response = await PATCH(patch());
         expect(response.status).toBe(503);
         expect(await response.text()).not.toContain('private database detail');
+    });
+});
+
+describe('manual payee mappings', () => {
+    const input = { payee_id: id, direction: 'income', category_id: id };
+    it('only passes verified ownership and explicit direction-specific updates', async () => {
+        mocks.mappings.mockResolvedValue([]);
+        expect((await getMappings()).status).toBe(200);
+        expect(mocks.mappings).toHaveBeenCalledWith('verified');
+        expect((await setMapping(patch({ ...input, user_id: 'other' }))).status).toBe(200);
+        expect(mocks.mappings).toHaveBeenCalledWith('verified', input);
+        expect((await setMapping(patch({ ...input, category_id: null }))).status).toBe(200);
+        expect(mocks.mappings).toHaveBeenLastCalledWith('verified', { ...input, category_id: null });
+    });
+    it('rejects invalid changes, missing category choices and cross-origin requests', async () => {
+        for (const invalid of [{ payee_id: 'bad' }, { direction: 'payment' }, { category_id: undefined }, { category_id: 'wrong' }]) {
+            expect((await setMapping(patch({ ...input, ...invalid }))).status).toBe(422);
+        }
+        expect((await setMapping(patch(input, 'https://other.test'))).status).toBe(403);
+        expect(mocks.mappings).not.toHaveBeenCalled();
     });
 });
