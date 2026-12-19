@@ -23,7 +23,7 @@ The service uses two isolated clients:
 Required service-only functions:
 
 - `finance_user_can_access_module_v1`
-- `finance_begin_direct_ocr_v1` and `finance_end_direct_ocr_v1` (deploy `20261219144453_finance_screenshot_fifo.sql` before this service)
+- `finance_begin_direct_ocr_v1` and `finance_end_direct_ocr_v1` (deploy `20261219145624_finance_screenshot_fifo.sql` before this service)
 - `finance_begin_screenshot_intake_v2`
 - `finance_finalize_screenshot_intake_v2`
 - `finance_fail_screenshot_intake_v2`

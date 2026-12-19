@@ -746,7 +746,7 @@ Suggestions use current confirmed transactions and the parser learning cutoff. D
 
 Duplicate assessment sees the suggested values. Existing category memory can still supply a category. Screenshots with suggestions always require manual confirmation. The daily template job and its promotion requirements are unchanged.
 
-Apply `20261219024603_finance_source_screenshot_learning.sql` before deploying the web app and OCR worker. The new service-only lookup reads eligible corrections immediately. No backfill or scheduled run is needed. Older databases leave screenshot parsing unchanged.
+Apply `20261219145554_finance_source_screenshot_learning.sql` before deploying the web app and OCR worker. The new service-only lookup reads eligible corrections immediately. No backfill or scheduled run is needed. Older databases leave screenshot parsing unchanged.
 
 ### Parser learning and retired legacy rules
 
@@ -764,7 +764,7 @@ In **Finance Settings → Rules → Payee mappings**, select a saved payee and c
 
 Existing manual rule categories take precedence. Payee transactions then use an active manual mapping. Without a mapping, only expense notifications default to Food. Finance creates Food on first use if absent and respects archived categories. Payees never inherit same-name merchant learning. Confirmed transactions stay unchanged. Use Retry on pending items to apply current settings.
 
-Apply `20261219025725_finance_merchant_only_category_learning.sql` before deploying the updated web app. The server-only `/api/finance/payee-categories` endpoint lists active saved payees and sets or clears individual mappings under the Finance ledger lock. The `/api/finance/category-memories` endpoint manages merchant learning only. Automatic confirmation rechecks the current assignment and revision.
+Apply `20261219145610_finance_merchant_only_category_learning.sql` before deploying the updated web app. The server-only `/api/finance/payee-categories` endpoint lists active saved payees and sets or clears individual mappings under the Finance ledger lock. The `/api/finance/category-memories` endpoint manages merchant learning only. Automatic confirmation rechecks the current assignment and revision.
 
 Run `npm run test:finance-categories:db` for the disposable PostgreSQL migration/integration suite. It is also part of `npm test` and requires no project credentials. It verifies cross-intake learning, conflict handling, saved-payee rename, manual precedence, edit/delete invalidation, default Food, automatic confirmation, stale/archived categories, tenant isolation and the existing notification/duplicate-link SQL regressions. Run `npx playwright test tests/browser/finance-category-memories.spec.ts tests/browser/finance-screenshot.spec.ts tests/browser/finance-notification-patterns.spec.ts tests/browser/finance-duplicate-link.spec.ts` for desktop/mobile interaction coverage. Hosted Cron/queue execution is represented by test metadata, and separate native PostgreSQL connections are required for concurrency acceptance.
 
@@ -865,7 +865,7 @@ Share failures show a fixed support code without exposing filenames or shared te
 - When all items are terminal, Render deletes and verifies the temporary Storage objects before removing transient batch state.
 - Failed cleanup remains recoverable on a later queue wake.
 
-Apply `20261219144453_finance_screenshot_fifo.sql` before deploying the OCR service and then the web application. The migration adopts any existing active batch without sending its messages again. The new `finance-share-lease-recovery` job runs every two minutes. It releases abandoned direct uploads after ten minutes and removes commit receipts two hours after completion once their summaries have cleared. Receipts contain identifiers and timing information. Temporary images follow the existing cleanup schedule.
+Apply `20261219145624_finance_screenshot_fifo.sql` before deploying the OCR service and then the web application. The migration adopts any existing active batch without sending its messages again. The new `finance-share-lease-recovery` job runs every two minutes. It releases abandoned direct uploads after ten minutes and removes commit receipts two hours after completion once their summaries have cleared. Receipts contain identifiers and timing information. Temporary images follow the existing cleanup schedule.
 
 The share wake request is an optimization. Durable queue and database state remain authoritative if the wake call fails or the Render service restarts.
 

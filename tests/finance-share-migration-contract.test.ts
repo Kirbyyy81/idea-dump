@@ -13,7 +13,7 @@ const fifoSql = fs.readFileSync(path.join(
     root,
     'supabase',
     'migrations',
-    '20261219144453_finance_screenshot_fifo.sql'
+    '20261219145624_finance_screenshot_fifo.sql'
 ), 'utf8');
 const queuePermissionsSql = fs.readFileSync(path.join(
     root,
