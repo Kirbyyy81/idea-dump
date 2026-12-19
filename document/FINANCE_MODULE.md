@@ -738,6 +738,16 @@ Notification intake and Retry load stored starter and owner-specific extraction 
 
 Rules settings includes source-scoped notification patterns in a table with matching formats, extracted field placeholders, direction, evidence status, and enable/disable controls visible without expanding rows. The table scrolls horizontally on narrow screens. Review identifies learned fields and conflicts. The server-only confirmation wrapper commits learning atomically, preserves raw-text deletion, and excludes replay, failure, rejection, and duplicate linking. Editing or deleting the supporting transaction invalidates the affected pattern. See [notification learning and rollout](ANDROID_COMPANION.md#notification-extraction-learning).
 
+### Screenshot suggestions from manual corrections
+
+On upload, Android share and Retry, Finance looks for corrections from the same account, detected source and receipt format. Three distinct corrected screenshots per field can prefill the merchant or direction in Review. The merchant must appear on its own line below the same unique label. The original merchant and direction predictions and the amount sign must also match. An ambiguous merchant prevents both suggestions. Conflicting directions suppress direction alone.
+
+Suggestions use current confirmed transactions and the parser learning cutoff. Deleting evidence, changing it or archiving the source affects the next lookup. Payees, transfers, splits, manual rules and conflicting receipt evidence are excluded. Switching sources in Review clears unchanged suggestions. Accepting them unchanged adds no teaching evidence.
+
+Duplicate assessment sees the suggested values. Existing category memory can still supply a category. Screenshots with suggestions always require manual confirmation. The daily template job and its promotion requirements are unchanged.
+
+Apply `20261219024603_finance_source_screenshot_learning.sql` before deploying the web app and OCR worker. The new service-only lookup reads eligible corrections immediately. No backfill or scheduled run is needed. Older databases leave screenshot parsing unchanged.
+
 ### Parser learning and retired legacy rules
 
 The daily learning job continues to refresh algorithm 2 and 3 parser templates. Templates retain the existing source/receipt-format scopes, upload cutoff, shadow evidence, contradiction handling, and explicit promotion requirements. Algorithm 3 transforms consume recorded parser baselines; new baselines are captured after standard parsing and manual rules.

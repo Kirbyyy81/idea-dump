@@ -1,5 +1,6 @@
 import type {
     FinanceCandidatePayload,
+    FinanceScreenshotReviewInput,
     FinanceReceiptProcessing,
     FinanceCandidateTransaction,
     FinanceDuplicateOutcome,
@@ -82,6 +83,7 @@ export interface FinanceRepository {
         processingVersion: number;
     }): Promise<BeginIntakeResult>;
     loadContext(userId: string): Promise<FinanceContext>;
+    getScreenshotReviewSuggestions(input: FinanceScreenshotReviewInput): Promise<unknown>;
     assessDuplicate(input: {
         userId: string;
         intakeId: string;

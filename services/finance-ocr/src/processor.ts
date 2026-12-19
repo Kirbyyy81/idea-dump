@@ -1,6 +1,7 @@
 import { processRytReceipt } from './receiptFormat.js';
 import { randomUUID } from 'node:crypto';
 import { hashNormalizedFinanceText, normalizeFinanceOcrText } from '@/lib/finance/ocr/normalizer';
+import { applyScreenshotReviewSuggestions } from '@/lib/finance/ocr/reviewSuggestions';
 import { parseFinanceText } from '@/lib/finance/ocr/parser';
 import { usesDistinctFinanceReferences } from '@/lib/finance/core/ruleMatching';
 import type { ServiceConfig } from './config.js';
@@ -181,6 +182,8 @@ export async function processScreenshot(
             context.fieldTemplates,
             receipt?.processing,
         );
+        await applyScreenshotReviewSuggestions(parsed, userId, normalized.text,
+            input => dependencies.repository.getScreenshotReviewSuggestions(input));
         const duplicate = await dependencies.repository.assessDuplicate({
             userId,
             intakeId,

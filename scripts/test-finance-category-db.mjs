@@ -214,6 +214,69 @@ try {
     await scalar('select public.finance_set_category_archived($1,$2,false) as data', [owner, food]);
     assert.equal(archivedFood.payload.category_id, food, 'the same owned Food category is reused');
 
+    // Same screenshot layout, two independent accounts and sources. Use real
+    // manual confirmations to exercise evidence, category lookup and the gate.
+    const heading = '< Bonus Details';
+    const reward = { merchant: 'Sample Voucher', direction: 'income' };
+    const original = { merchant: heading, direction: null };
+    const textFor = n => `${heading}\n+m${n}.00\nBonus Reason\nSample Voucher\nRewarded By\nSample Wallet`;
+    const suggest = (text = textFor(99), bank = source, user = owner, format = 'unknown') =>
+        scalar('select public.finance_screenshot_review_suggestions($1,$2,$3,$4,$5,$6) as data',
+            [user, bank, format, text, heading, null]);
+    const teach = async (n, changes = reward, bank = source) => {
+        const item = await finalization(payload({ ...original, source_id: bank, parser_template_baseline: original }), false, { text: textFor(n) });
+        const saved = await confirm(item.candidate, dining, changes);
+        assert.equal(saved.confirmed, true);
+        return saved.transaction.id;
+    };
+    const first = await teach(1);
+    await teach(2);
+    await teach(3, { merchant: 'Other Voucher', direction: 'expense' }, secondSource);
+    assert.deepEqual(await suggest(), {}, 'another source cannot supply the third correction');
+    await teach(4);
+    assert.deepEqual(await suggest(), reward);
+    assert.deepEqual(await suggest(textFor(9).replace('+m', '+n').replace('Bonus Reason', 'BONUS   Reason\n')), reward);
+    assert.deepEqual(await suggest(undefined, secondSource), {});
+    assert.deepEqual(await suggest(undefined, source, other), {});
+    assert.deepEqual(await suggest(undefined, source, owner, 'ryt_shared_v1'), {});
+    assert.deepEqual(await suggest(textFor(6).replace('+m', '-RM')), {});
+    assert.deepEqual(await suggest(textFor(6).replace('Sample Voucher', 'Another Voucher')), {});
+    assert.deepEqual(await suggest(textFor(6).replace('Bonus Reason', 'Different Label')), {});
+    assert.deepEqual(await suggest(textFor(6) + '\nBonus Reason\nOther'), {});
+    await db.exec('savepoint before_cutoff; reset role');
+    await query("insert into finance_private.finance_parser_learning_settings(user_id,eligible_from) values($1,clock_timestamp()+interval '1 day')", [owner]);
+    await db.exec('set role service_role');
+    assert.deepEqual(await suggest(), {}, 'an upload cutoff excludes earlier corrections');
+    await db.exec('rollback to savepoint before_cutoff');
+    const reviewSuggestion = await finalization(payload({ ...reward, parser_template_baseline: original,
+        screenshot_suggestions: ['merchant', 'direction'] }), true, { text: textFor(5) });
+    assert.equal(reviewSuggestion.candidate.payload.category_id, dining);
+    assert.equal(reviewSuggestion.auto_confirmed, false, 'prefilled screenshot requires review even with a category');
+    assert.equal((await automatic(reviewSuggestion.candidate)).confirmed, false);
+    assert.equal((await confirm(reviewSuggestion.candidate, dining)).confirmed, true);
+    await scalar('select public.finance_delete_transaction($1,$2) as data', [owner, first]);
+    assert.deepEqual(await suggest(), {}, 'unchanged suggestions never replace deleted teaching evidence');
+    await teach(6);
+    await teach(7, { ...reward, direction: 'expense' });
+    assert.deepEqual(await suggest(), { merchant: reward.merchant }, 'direction conflict stops direction suggestions');
+    await teach(8, { ...reward, merchant: 'Other Voucher' });
+    assert.deepEqual(await suggest(), {}, 'contradictory merchant suppresses the entire suggestion');
+
+    // A different layout can learn an expense on the other source, even
+    // when the parser already got the merchant right.
+    const purchase = { merchant: 'Local Books', direction: null };
+    const purchaseText = n => `Store name\nLocal Books\n-RM ${n}.00`;
+    for (const n of [11, 12, 13]) {
+        const item = await finalization(payload({ ...purchase, source_id: secondSource, parser_template_baseline: purchase }),
+            false, { text: purchaseText(n) });
+        assert.equal((await confirm(item.candidate, gifts, { direction: 'expense' })).confirmed, true);
+    }
+    const expenseSuggestion = bank => scalar('select public.finance_screenshot_review_suggestions($1,$2,$3,$4,$5,$6) as data',
+        [owner, bank, 'unknown', purchaseText(14), purchase.merchant, null]);
+    assert.deepEqual(await expenseSuggestion(secondSource), { direction: 'expense' });
+    assert.deepEqual(await expenseSuggestion(source), {});
+    console.log('Passed screenshot suggestions, source isolation, cutoff, conflicts and review-only confirmation.');
+
     // Full notification intake applies the fallback before automatic saving and
     // removes raw text in the same transaction without teaching from the default.
     const device = randomUUID();
@@ -236,6 +299,7 @@ try {
 
     await db.exec('reset role');
     for (const role of ['anon', 'authenticated']) {
+        assert.equal((await query("select has_function_privilege($1,'public.finance_screenshot_review_suggestions(uuid,uuid,text,text,text,text)','EXECUTE') as allowed", [role]))[0].allowed, false);
         assert.equal((await query("select has_table_privilege($1,'public.finance_category_memories','SELECT') as allowed", [role]))[0].allowed, false);
         assert.equal((await query("select has_function_privilege($1,'public.finance_auto_confirm_screenshot(uuid,uuid)','EXECUTE') as allowed", [role]))[0].allowed, false);
         assert.equal((await query("select has_function_privilege($1,'public.finance_category_memory_settings(uuid,text,uuid,uuid,boolean)','EXECUTE') as allowed", [role]))[0].allowed, false);

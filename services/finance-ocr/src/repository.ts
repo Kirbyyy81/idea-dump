@@ -390,6 +390,13 @@ export class SupabaseFinanceRepository implements FinanceRepository, ShareQueueR
         };
     }
 
+    async getScreenshotReviewSuggestions(
+        input: Parameters<FinanceRepository['getScreenshotReviewSuggestions']>[0],
+    ): Promise<unknown> {
+        const { data, error } = await this.secretClient.rpc('finance_screenshot_review_suggestions', input);
+        return error ? null : data;
+    }
+
     async assessDuplicate(
         input: Parameters<FinanceRepository['assessDuplicate']>[0],
     ): Promise<DuplicateAssessment> {

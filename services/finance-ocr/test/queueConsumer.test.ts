@@ -74,6 +74,7 @@ function repository(overrides: Record<string, unknown> = {}) {
             rules: [],
             payees: [],
         }),
+        getScreenshotReviewSuggestions: vi.fn().mockResolvedValue(null),
         assessDuplicate: vi.fn().mockResolvedValue({
             outcome: 'none',
             matchedTransactionId: null,

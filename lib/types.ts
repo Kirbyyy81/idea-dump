@@ -873,7 +873,17 @@ export interface FinanceIntakeItem {
     updated_at: string;
 }
 
+export type FinanceScreenshotReviewInput = {
+    p_user_id: string;
+    p_source_id: string;
+    p_format: FinanceReceiptFormat;
+    p_text: string;
+    p_merchant: string | null;
+    p_direction: FinanceTransactionDirection | null;
+};
+
 export interface FinanceCandidatePayload extends FinanceForeignDetails {
+    screenshot_suggestions?: ('merchant' | 'direction')[];
     category_assignment?: {
         origin: 'manual' | 'learned' | 'payee_default';
         status?: 'applied' | 'disabled' | 'conflict' | 'category_unavailable';

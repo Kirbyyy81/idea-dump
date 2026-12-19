@@ -1,3 +1,4 @@
+import type { FinanceScreenshotReviewInput } from '@/lib/types';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { FinanceCategory, FinanceSplitAllocation, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
@@ -176,6 +177,11 @@ export async function listRuntimeFinanceSourceTemplates(userId: string) {
         .order('activated_at')
         .order('id')
         .limit(40);
+}
+
+export async function getScreenshotReviewSuggestions(input: FinanceScreenshotReviewInput): Promise<unknown> {
+    const { data, error } = await createAdminClient().rpc('finance_screenshot_review_suggestions', input);
+    return error ? null : data;
 }
 
 export async function listRuntimeFinanceFieldTemplates(userId: string) {

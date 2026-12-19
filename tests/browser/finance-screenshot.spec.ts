@@ -55,3 +55,29 @@ test('large uncropped preview and one popup through reading, error, retry and re
     await expect(page).toHaveURL(/\/finance\/review\?candidate=candidate-1$/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 });
+
+test('review drops source-specific suggestions when switching wallets and keeps manual edits', async ({ page }) => {
+    const sources = [{ id: 'wallet', name: 'Wallet' }, { id: 'bank', name: 'Bank' }];
+    await page.route('**/api/finance/reference-data', route => route.fulfill({ json: { data: { sources, categories: [] } } }));
+    await page.addInitScript(() => {
+        (window as unknown as { reviewInitial: unknown }).reviewInitial = [{
+            id: 'candidate-1', duplicate_outcome: 'none', duplicate_signals: [],
+            payload: {
+                source_id: 'wallet', merchant: 'Sample Voucher', direction: 'income', amount: 5, currency: 'MYR',
+                transaction_date: '2026-09-10', matched_rule_names: [], screenshot_suggestions: ['merchant', 'direction'],
+                parser_template_baseline: { merchant: 'Details', direction: null },
+            },
+        }];
+    });
+    await page.goto('/finance/review');
+    const hint = page.getByText(/merchant and direction suggested/);
+    await expect(hint).toBeVisible();
+    const merchant = page.locator('#review-merchant');
+    await expect(merchant).toHaveValue('Sample Voucher');
+    await merchant.fill('My own entry');
+    await page.getByRole('combobox', { name: 'Transaction source' }).click();
+    await page.getByRole('option', { name: 'Bank', exact: true }).click();
+    await expect(hint).toHaveCount(0);
+    await expect(merchant).toHaveValue('My own entry');
+    await expect(page.getByText('No direction was detected.', { exact: false })).toBeVisible();
+});
