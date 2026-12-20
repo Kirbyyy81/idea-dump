@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.1](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.22.0...idea-dump-v0.22.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* fit the transaction editor and save action on laptop screens ([fb2eaba](https://github.com/Kirbyyy81/idea-dump/commit/fb2eaba8988ea8d08d401256b72ec46226eb0f32))
+* refresh the saved category after transfer linking and show it in the ledger ([da68dd5](https://github.com/Kirbyyy81/idea-dump/commit/da68dd5686d5e559f918249143c9945a49946f0b))
+
 ## [0.22.0](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.21.2...idea-dump-v0.22.0) (2026-12-19)
 
 
