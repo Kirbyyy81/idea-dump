@@ -72,6 +72,17 @@ beforeEach(() => {
 });
 
 describe('Finance transaction edit route', () => {
+    it('remounts the form with the saved category when the same transaction is linked', async () => {
+        server.getFinanceTransactionForUser.mockResolvedValueOnce(transaction).mockResolvedValueOnce({
+            ...transaction, transfer_id: 'transfer-1', category_id: 'internal-transfer', updated_at: '2026-12-19T16:32:57Z',
+        });
+        const params = { searchParams: Promise.resolve({ id: transaction.id }) };
+        const before = await FinanceTransactionEditRoute(params);
+        const linked = await FinanceTransactionEditRoute(params);
+        expect(linked.key).not.toEqual(before.key);
+        expect(linked.props.initialTransaction.category_id).toBe('internal-transfer');
+    });
+
     it('loads one valid transaction for the authenticated user on the server', async () => {
         server.getFinanceTransactionForUser.mockResolvedValue(transaction);
 

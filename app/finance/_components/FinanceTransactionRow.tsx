@@ -71,13 +71,13 @@ export function FinanceTransactionRow({
             <span className="block break-words font-semibold [overflow-wrap:anywhere]">{recipient}</span>
             {payeeName && merchant && <span className="block break-words text-sm text-text-secondary [overflow-wrap:anywhere]">Merchant: {merchant}</span>}
             {date !== undefined && <span className="mt-1 block text-xs text-text-muted">{date ? <time dateTime={date}>{date}</time> : 'No date'}</span>}
-            {density === 'summary' && !transferLabel && <span className="sr-only">Category: {categoryName || 'Uncategorised'}</span>}
+            {density === 'summary' && <span className="sr-only">Category: {categoryName || 'Uncategorised'}</span>}
             {(density !== 'summary' || tags.length > 0) && <span className="mt-2 flex min-w-0 flex-wrap gap-2" role="group" aria-label="Transaction metadata">
                 {density !== 'summary' && <>
                     <span className={metadataChip}>
                         <SourceDoodleIcon size={13} className="shrink-0" /><span className="break-words [overflow-wrap:anywhere]">{sourceName || 'Unknown source'}</span>
                     </span>
-                    {!transferLabel && categoryName !== undefined && <span className={metadataChip}>
+                    {categoryName !== undefined && <span className={metadataChip}>
                         <CategoryDoodleIcon size={13} className="shrink-0" /><span className="break-words [overflow-wrap:anywhere]">{categoryName || 'Uncategorised'}</span>
                     </span>}
                 </>}
