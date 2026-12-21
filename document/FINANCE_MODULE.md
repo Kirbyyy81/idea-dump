@@ -29,7 +29,7 @@ The current product is not a bank integration, bookkeeping system, or multi-curr
 
 ## Source balances
 
-Apply `20261221160000_finance_source_balances.sql` before deploying the web changes. Existing sources start with tracking off. In Finance → Settings → Sources, enable **Track balance** and choose the first day to count. A source starts at RM 0. The dashboard shows the change since that day, which can differ from the bank balance. Turning tracking off or archiving clears the start date and preserves payments. Restoring leaves tracking off.
+The web changes require `20261221161355_finance_source_balances.sql`, applied to the connected IdeaDump project. Existing sources start with tracking off. In Finance → Settings → Sources, enable **Track balance** and choose the first day to count. A source starts at RM 0. The dashboard shows the change since that day, which can differ from the bank balance. Turning tracking off or archiving clears the start date and preserves payments. Restoring leaves tracking off.
 
 The source API accepts a nullable ISO `balance_tracking_start_date`. An omitted field preserves the existing date on update. Enabling tracking or changing the date initializes `finance_private.source_balances` from confirmed MYR payments. The existing per-user ledger lock serializes payment writes with tracking changes. A database trigger updates the stored balance as part of the write, reversing the old contribution on edits and deletions. Each source counts its own side of a transfer and the original charge for a split.
 
