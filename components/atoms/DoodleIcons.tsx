@@ -207,10 +207,11 @@ export function FoodDoodleIcon(props: DoodleIconProps) {
 export function SportsDoodleIcon(props: DoodleIconProps) {
     return (
         <DoodleIcon {...props}>
-            <path d="M12 2.5c5.4 0 9.5 4.1 9.5 9.4s-4.2 9.6-9.6 9.6c-5.2 0-9.4-4.2-9.4-9.5S6.6 2.5 12 2.5Z" />
-            <g transform="rotate(-32 12 12)">
-                <path d="M12 2.6c-.3 6.2-.2 12.6.1 18.8M2.6 12c6.2.3 12.6.2 18.8-.1" />
-                <path d="M5.6 5.1c4.7 3.7 4.8 10 .1 13.9M18.4 5.1c-4.7 3.8-4.7 10-.1 13.9" />
+            <g transform="rotate(45 12 12)">
+                <path d="M12 .3C8.8.3 6.7 3.2 6.7 6.7c0 3.9 2.5 7.1 5.3 7.1s5.3-3.3 5.3-7.1C17.3 3.1 15.1.3 12 .3Z" />
+                <path strokeWidth={1.2} d="M10.2.9v12.2M13.8.9v12.2M7 4.9h10M7.1 9h9.8" />
+                <path d="M12 13.8v6" />
+                <path strokeWidth={3.3} d="M12 19.6v4.6" />
             </g>
         </DoodleIcon>
     );
