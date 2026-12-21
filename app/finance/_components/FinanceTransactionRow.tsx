@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
     CategoryDoodleIcon, FoodDoodleIcon, HashtagDoodleIcon, HealthDoodleIcon, HomeDoodleIcon,
     MoneyDoodleIcon, ShoppingDoodleIcon, SourceDoodleIcon, SparkleDoodleIcon,
-    TransportDoodleIcon,
+    SportsDoodleIcon, TransportDoodleIcon,
 } from '@/components/atoms/DoodleIcons';
 import type { FinanceTransactionDirection } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -34,6 +34,7 @@ const categoryIcons = {
     food: FoodDoodleIcon,
     transport: TransportDoodleIcon,
     shopping: ShoppingDoodleIcon,
+    sports: SportsDoodleIcon,
     home: HomeDoodleIcon,
     health: HealthDoodleIcon,
     income: MoneyDoodleIcon,
