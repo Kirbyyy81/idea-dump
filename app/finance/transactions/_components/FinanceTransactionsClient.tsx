@@ -18,11 +18,13 @@ import { TransactionLedgerFilters } from './TransactionLedgerFilters';
 import { TransactionLedgerGroups } from './TransactionLedgerGroups';
 
 interface FinanceTransactionsClientProps {
+    budgetName?: string;
     initialQuery: string;
     initialTransactions: FinanceTransactionView[];
 }
 
 export function FinanceTransactionsClient({
+    budgetName,
     initialQuery,
     initialTransactions,
 }: FinanceTransactionsClientProps) {
@@ -89,6 +91,7 @@ export function FinanceTransactionsClient({
             <div className="mx-auto max-w-7xl">
                 <section className="border border-border-default bg-bg-surface" aria-label="Transactions list">
                     <TransactionLedgerFilters
+                        budgetName={budgetName}
                         categories={categories}
                         error={referenceError}
                         onQueryChange={setQuery}

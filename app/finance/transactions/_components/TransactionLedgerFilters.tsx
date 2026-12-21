@@ -28,6 +28,7 @@ import {
 import type { FinanceLedgerPeriod } from './transactionLedger';
 
 interface TransactionLedgerFiltersProps {
+    budgetName?: string;
     categories: FinanceReferenceOption[];
     error: string | null;
     onQueryChange: (query: string) => void;
@@ -38,7 +39,7 @@ interface TransactionLedgerFiltersProps {
     transactions: FinanceTransactionView[];
 }
 
-type FilterDimension = 'tag' | 'category' | 'date' | 'direction' | 'source';
+type FilterDimension = 'budget' | 'tag' | 'category' | 'date' | 'direction' | 'source';
 
 const ALL_VALUE = '';
 const UNCATEGORISED_VALUE = '__uncategorised__';
@@ -54,6 +55,7 @@ const directionOptions = [
     { value: ALL_VALUE, label: 'All transactions' },
     { value: 'income', label: 'Income' },
     { value: 'expense', label: 'Expense' },
+    { value: 'non_transfer', label: 'Non-transfers' },
     { value: 'transfer', label: 'Internal transfers' },
 ];
 
@@ -64,6 +66,7 @@ function deleteDateFilters(searchParams: URLSearchParams) {
 }
 
 export function TransactionLedgerFilters({
+    budgetName,
     categories,
     error,
     onQueryChange,
@@ -206,6 +209,7 @@ export function TransactionLedgerFilters({
 
     const clearFilter = (dimension: FilterDimension) => {
         replaceSearchParams((next) => {
+            if (dimension === 'budget') next.delete(FINANCE_TRANSACTION_FILTER_KEYS.budgetId);
             if (dimension === 'tag') { next.delete('tag_ids'); next.delete('tag_mode'); }
             if (dimension === 'date') deleteDateFilters(next);
             if (dimension === 'source') next.delete(FINANCE_TRANSACTION_FILTER_KEYS.sourceId);
@@ -241,6 +245,7 @@ export function TransactionLedgerFilters({
     const selectedSource = sourceFilterOptions.find((source) => source.id === sourceId);
     const selectedCategory = categoryFilterOptions.find((category) => category.id === categoryId);
     const activeFilters = [
+        budgetName ? { dimension: 'budget' as const, label: `Budget: ${budgetName}` } : null,
         searchParams.get('tag_ids') ? { dimension: 'tag' as const, label: `${searchParams.get('tag_mode') === 'exclude' ? 'Exclude' : 'Include'} tags` } : null,
         dateLabel ? { dimension: 'date' as const, label: dateLabel } : null,
         sourceId ? {
@@ -256,7 +261,7 @@ export function TransactionLedgerFilters({
         } : null,
         direction ? {
             dimension: 'direction' as const,
-            label: `Type: ${direction === 'income' ? 'Income' : 'Expense'}`,
+            label: `Type: ${directionOptions.find(option => option.value === direction)?.label}`,
         } : null,
     ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter));
     const categoryValue = isUncategorised ? UNCATEGORISED_VALUE : categoryId || ALL_VALUE;
@@ -403,7 +408,7 @@ export function TransactionLedgerFilters({
                             key={filter.dimension}
                             className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border-subtle bg-bg-subtle py-1 pl-3 pr-1 text-xs font-bold text-text-secondary"
                         >
-                            <span>{filter.label}</span>
+                            <span className="min-w-0 break-words">{filter.label}</span>
                             <button
                                 type="button"
                                 className="grid size-8 place-items-center rounded-full hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-dark"

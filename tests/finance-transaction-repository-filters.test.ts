@@ -85,11 +85,12 @@ describe('Finance transaction repository filters', () => {
         });
     });
 
-    it.each(['income', 'expense', 'transfer'] as const)('applies the %s ledger filter before reading pages', async direction => {
+    it.each(['income', 'expense', 'transfer', 'non_transfer'] as const)('applies the %s ledger filter before reading pages', async direction => {
         await listFinanceTransactions('owner', { status: 'confirmed', sourceId: null, query: null, categoryId: null, date: null, dateFrom: null, dateTo: null, direction, uncategorised: false, pageSize: 500 });
         if (direction === 'transfer') expect(database.not).toHaveBeenCalledWith('transfer_id', 'is', null);
         else {
-            expect(database.eq).toHaveBeenCalledWith('direction', direction);
+            if (direction === 'non_transfer') expect(database.eq).not.toHaveBeenCalledWith('direction', expect.anything());
+            else expect(database.eq).toHaveBeenCalledWith('direction', direction);
             expect(database.is).toHaveBeenCalledWith('transfer_id', null);
         }
     });

@@ -4,6 +4,7 @@ import { isFinanceTransactionStatus, isFinanceUuid } from '@/lib/finance/core/sc
 import { normalizeFinanceDate } from '@/lib/finance/core/values';
 
 export const FINANCE_TRANSACTION_FILTER_KEYS = {
+    budgetId: 'budget_id',
     tagIds: 'tag_ids',
     tagMode: 'tag_mode',
     categoryId: 'category_id',
@@ -16,11 +17,12 @@ export const FINANCE_TRANSACTION_FILTER_KEYS = {
 } as const;
 
 export interface FinanceTransactionFilters extends FinanceTagFilter {
+    budgetId?: string;
     categoryId: string | null;
     date: string | null;
     dateFrom: string | null;
     dateTo: string | null;
-    direction: FinanceTransactionDirection | 'transfer' | null;
+    direction: FinanceTransactionDirection | 'transfer' | 'non_transfer' | null;
     sourceId: string | null;
     uncategorised: boolean;
 }
@@ -40,6 +42,8 @@ export function parseFinanceTransactionFilters(
 ): FinanceTransactionFilterResult {
     let tags: FinanceTagFilter;
     try { tags = parseFinanceTagFilter(searchParams); } catch { return { error: 'Choose valid tags and a filter mode' }; }
+    const budgetId = searchParams.get(FINANCE_TRANSACTION_FILTER_KEYS.budgetId);
+    if (budgetId !== null && !isFinanceUuid(budgetId)) return { error: 'Budget ID must be a valid UUID' };
     const categoryId = searchParams.get(FINANCE_TRANSACTION_FILTER_KEYS.categoryId);
     const rawDate = searchParams.get(FINANCE_TRANSACTION_FILTER_KEYS.date);
     const rawDateFrom = searchParams.get(FINANCE_TRANSACTION_FILTER_KEYS.dateFrom);
@@ -63,8 +67,8 @@ export function parseFinanceTransactionFilters(
     if (rawDateTo !== null && !normalizeFinanceDate(rawDateTo)) {
         return { error: 'End date must use YYYY-MM-DD format' };
     }
-    if (rawDirection !== null && rawDirection !== 'income' && rawDirection !== 'expense' && rawDirection !== 'transfer') {
-        return { error: 'Direction must be income, expense or transfer' };
+    if (rawDirection !== null && rawDirection !== 'income' && rawDirection !== 'expense' && rawDirection !== 'transfer' && rawDirection !== 'non_transfer') {
+        return { error: 'Choose a valid transaction type' };
     }
     if (rawUncategorised !== null && rawUncategorised !== 'true') {
         return { error: 'Uncategorised must be true when provided' };
@@ -84,12 +88,13 @@ export function parseFinanceTransactionFilters(
 
     return {
         data: {
+            ...(budgetId ? { budgetId } : {}),
             ...(tags.tagIds?.length ? tags : {}),
             categoryId,
             date: rawDate === null ? null : normalizeFinanceDate(rawDate),
             dateFrom,
             dateTo,
-            direction: rawDirection as FinanceTransactionDirection | 'transfer' | null,
+            direction: rawDirection,
             sourceId,
             uncategorised: rawUncategorised === 'true',
         },
@@ -123,10 +128,13 @@ export function parseFinanceTransactionListFilters(
     };
 }
 
-export function financeTransactionsHref(
-    filters: Partial<FinanceTransactionFilters>
-) {
+export function financeTransactionsHref(filters: Partial<FinanceTransactionFilters>) {
+    return financeLedgerReturnHref(financeTransactionsQuery(filters));
+}
+
+export function financeTransactionsQuery(filters: Partial<FinanceTransactionFilters>) {
     const searchParams = writeFinanceTagFilter(new URLSearchParams(), filters);
+    if (filters.budgetId) searchParams.set(FINANCE_TRANSACTION_FILTER_KEYS.budgetId, filters.budgetId);
     if (filters.categoryId) {
         searchParams.set(FINANCE_TRANSACTION_FILTER_KEYS.categoryId, filters.categoryId);
     } else if (filters.uncategorised) {
@@ -145,8 +153,7 @@ export function financeTransactionsHref(
     if (filters.sourceId) {
         searchParams.set(FINANCE_TRANSACTION_FILTER_KEYS.sourceId, filters.sourceId);
     }
-    const query = searchParams.toString();
-    return query ? `/finance/transactions?${query}` : '/finance/transactions';
+    return searchParams.toString();
 }
 
 // Carry only ledger state across editors. Return navigation always stays on the ledger.

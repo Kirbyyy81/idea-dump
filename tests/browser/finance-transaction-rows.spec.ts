@@ -33,7 +33,7 @@ test('budget rows keep padded hover targets, amounts and edit links at narrow wi
     await page.goto('/finance/budgets');
     await page.getByRole('heading', { name: 'Transactions', exact: true }).click();
     const row = page.locator('[data-finance-transaction-row="compact"]');
-    await expect(row).toHaveAttribute('href', '/finance/transactions/edit?id=transaction-1');
+    await expect(row).toHaveAttribute('href', '/finance/transactions/edit?id=transaction-1&date_from=2026-09-14&date_to=2026-09-20&direction=non_transfer');
     await expect(row).toContainText('-RM 999,999.99');
     await row.hover();
     await expect(row).toHaveCSS('padding-left', '12px');
@@ -177,4 +177,31 @@ test('editing restores the filtered ledger on Back, Cancel and Save', async ({ p
     await page.getByText('Trip cafe', { exact: true }).dblclick();
     await expect(page).toHaveURL(url => url.pathname === '/finance/transactions/edit'
         && url.searchParams.get('id') === entry.id && [...filters].every(([k, v]) => url.searchParams.get(k) === v));
+});
+
+test('a one-time budget opens the full tagged ledger without expanding the preview', async ({ page }, info) => {
+    const detail = budgetDetailFixture();
+    const tag = tagTransactions[0].tags![0];
+    Object.assign(detail.budget.configuration, {
+        cycle_type: 'one_time', start_date: null, tags: [{ ...tag, original_id: tag.id }], tag_ids: [tag.id],
+    });
+    Object.assign(detail.budget.current_cycle!, { start_date: null, end_date: null });
+    detail.transactions.total = 105;
+    await page.addInitScript(detail => {
+        Object.assign(window, { budgetInitial: { list: { data: [detail.budget], page: 1, page_size: 20, total: 1 }, detail } });
+    }, detail);
+    await page.goto('/finance/budgets');
+    const link = page.getByRole('link', { name: 'View all transactions' });
+    await expect(link).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Transactions pagination' })).toBeHidden();
+    await link.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('budget-link.png'), scale: 'css' });
+    await link.click();
+    await expect(page).toHaveURL(url => url.pathname === '/finance/transactions'
+        && url.searchParams.get('tag_ids') === tag.id && url.searchParams.get('tag_mode') === 'include'
+        && url.searchParams.get('direction') === 'non_transfer' && !url.searchParams.has('date_from') && !url.searchParams.has('date_to'));
+    if (info.project.name === 'mobile') await page.getByRole('button', { name: /^Filters/ }).click();
+    await expect(page.getByRole('button', { name: 'Choose filter tags' })).toHaveText('Include · 1');
+    await expect(page.getByRole('combobox', { name: 'Ledger transaction type' })).toHaveText('Non-transfers');
+    await expect(page.getByRole('combobox', { name: 'Ledger period' })).toHaveText('All time');
 });

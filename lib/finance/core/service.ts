@@ -1,5 +1,6 @@
 import { parseFinanceSplitParts } from '@/lib/finance/transactions/splits';
 import { listFinanceTags } from '@/lib/finance/tags';
+import type { FinanceTransactionFilters } from '@/lib/finance/transactions/filters';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import type { FinanceSplitAllocation, FinanceNotificationRetryResult } from '@/lib/types';
 import { confirmFinanceNotification, retryFinanceNotification } from '@/lib/finance/notifications/service';
@@ -122,7 +123,6 @@ import {
     FinanceRule,
     FinanceSourceDetail,
     FinanceTransaction,
-    FinanceTransactionDirection,
 } from '@/lib/types';
 
 const TRANSACTION_PAGE_SIZE = 500;
@@ -448,7 +448,7 @@ export async function getFinanceTransactions(
         date: string | null;
         dateFrom: string | null;
         dateTo: string | null;
-        direction: FinanceTransactionDirection | 'transfer' | null;
+        direction: FinanceTransactionFilters['direction'];
         uncategorised: boolean;
     }
 ) {

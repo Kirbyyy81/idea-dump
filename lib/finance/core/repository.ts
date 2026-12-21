@@ -1,4 +1,5 @@
 import type { FinancePayeeCategoryUpdate, FinanceScreenshotReviewInput } from '@/lib/types';
+import type { FinanceTransactionFilters } from '@/lib/finance/transactions/filters';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { FinanceCategory, FinanceSplitAllocation, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
@@ -355,7 +356,7 @@ export async function listFinanceTransactions(
         date: string | null;
         dateFrom: string | null;
         dateTo: string | null;
-        direction: FinanceTransaction['direction'] | 'transfer' | null;
+        direction: FinanceTransactionFilters['direction'];
         uncategorised: boolean;
         pageSize: number;
     }
@@ -391,6 +392,7 @@ export async function listFinanceTransactions(
             if (options.dateTo) query = query.lte('transaction_date', options.dateTo);
         }
         if (options.direction === 'transfer') query = query.not('transfer_id', 'is', null);
+        else if (options.direction === 'non_transfer') query = query.is('transfer_id', null);
         else if (options.direction) query = query.eq('direction', options.direction).is('transfer_id', null);
         if (options.query) {
             const filters = [
