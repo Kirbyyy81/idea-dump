@@ -56,14 +56,27 @@ it('groups separate receipts by purchase date, newest date first and unknown dat
     expect(within(screen.getByRole('region', { name: 'Date unknown' })).getByRole('button', { name: /^Existing stock · Date unknown/ })).toBeTruthy();
 });
 
+it('shows the purchased variant count and total amount without a unit price breakdown', () => {
+    const item = inventoryFixture.purchases[0];
+    const refill = { ...item, purchased_quantity: 2, original_units: 2, total_paid: 9.6,
+        snapshot: { ...item.snapshot, product_name: 'Body Wash', variant_label: 'Refill Pack', size: 900 } };
+    render(page({ ...inventoryFixture, purchases: [refill] }));
+    fireEvent.click(purchaseButton());
+    const row = within(screen.getByRole('listitem'));
+    expect(row.getByText('Body Wash · 2 Refill Pack')).toBeTruthy();
+    expect(row.getByText('1,800 ml')).toBeTruthy();
+    expect(row.getByText(/^RM\s*9\.60$/)).toBeTruthy();
+    expect(row.queryByText(/purchased ×|\/ item|\/ 100 ml/)).toBeNull();
+});
+
 it('filters and clears purchases without losing the product or unrelated query parameters', async () => {
     mocks.search = `product=${id.shampoo}&date=2026-10-01&extra=keep`;
     const view = render(page());
     expect(screen.getAllByRole('button', { name: /^Purchase ·/ })).toHaveLength(1);
     expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual(['1 Oct 2026']);
     fireEvent.click(purchaseButton());
-    expect(screen.getByText(/Dove Shampoo · 500 ml bottle/)).toBeTruthy();
-    expect(screen.queryByText(/Tissues · Five boxes/)).toBeNull();
+    expect(screen.getByText('Dove Shampoo · 3 × 500 ml bottle')).toBeTruthy();
+    expect(screen.queryByText(/Tissues · 2 × Five boxes/)).toBeNull();
     await select('Product', 'All products');
     expect(mocks.replace).toHaveBeenLastCalledWith('/inventory/purchases?date=2026-10-01&extra=keep', { scroll: false });
     fireEvent.click(screen.getByRole('button', { name: /^Purchase date,/ }));

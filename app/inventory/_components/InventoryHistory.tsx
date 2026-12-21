@@ -84,6 +84,12 @@ export function PurchaseHistory({ data, productId, purchaseDate, search, canLink
     </div>;
 }
 
+function purchasedVariant({ purchased_quantity, snapshot }: InventoryPurchase) {
+    const { variant_label, pack_quantity } = snapshot;
+    const separator = pack_quantity > 1 || /^(?:\d|one\b)/i.test(variant_label) ? ' × ' : ' ';
+    return `${purchased_quantity}${separator}${variant_label}`;
+}
+
 function PurchaseHistoryRow({ purchase, items, visibleItems, previewItems, onEdit, onLink, onDelete }: {
     purchase: InventoryReceipt;
     items: InventoryPurchase[];
@@ -146,15 +152,11 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, previewItems, onEdi
             {expanded && <ul className="divide-y divide-border-subtle border-t border-border-subtle px-3">
                 {visibleItems.map((item) => <li key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
                     <div className="min-w-0">
-                        <p className="break-words font-semibold">{item.snapshot.product_name} · {item.snapshot.variant_label}</p>
+                        <p className="break-words font-semibold">{item.snapshot.product_name} · {purchasedVariant(item)}</p>
                         <p className="text-text-secondary">
-                            {item.purchased_quantity} purchased × {item.snapshot.pack_quantity} {item.snapshot.item_label} · {quantityText(item.original_units * item.snapshot.size, item.snapshot.unit === 'count' ? item.snapshot.item_label : item.snapshot.unit)}
+                            {quantityText(item.original_units * item.snapshot.size, item.snapshot.unit === 'count' ? item.snapshot.item_label : item.snapshot.unit)}
                             {item.snapshot.sheets_per_item ? ` · ${item.snapshot.sheets_per_item} sheets each` : ''}
                         </p>
-                        {item.total_paid !== null && <p className="text-xs text-text-secondary">
-                            {money(item.total_paid / item.original_units)} / item
-                            {item.snapshot.unit !== 'count' ? ` · ${money(item.total_paid / (item.original_units * item.snapshot.size) * 100)} / 100 ${item.snapshot.unit}` : ''}
-                        </p>}
                     </div>
                     <span className="shrink-0 tabular-nums">{item.total_paid === null ? 'Price unknown' : money(item.total_paid)}</span>
                 </li>)}

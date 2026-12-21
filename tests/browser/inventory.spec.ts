@@ -299,7 +299,7 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     const { commands } = await setup(page);
     await page.getByRole('link', { name: 'Purchases', exact: true }).click();
     const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
-    const tissues = page.getByText('Tissues · Five boxes', { exact: true });
+    const tissues = page.getByText('Tissues · 2 × Five boxes', { exact: true });
     const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
 
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
@@ -311,6 +311,10 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     await receipt.click();
     await expect(receipt).toHaveAttribute('aria-expanded', 'true');
     await expect(tissues).toBeVisible();
+    await expect(page.getByText('10 boxes · 100 sheets each', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dove Shampoo · 3 × 500 ml bottle', { exact: true })).toBeVisible();
+    await expect(page.getByText('1,500 ml', { exact: true })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: /purchased ×|\/ item|\/ 100 ml/ })).toHaveCount(0);
     await expect(editor).toHaveCount(0);
 
     await receipt.dblclick();
@@ -381,8 +385,8 @@ test('filters purchases by a calendar day and product and restores all dates whe
     await expect(dateFilter).toHaveText('01 Oct 2026');
     await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Tissues');
     await receipt.click();
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toBeVisible();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toHaveCount(0);
 
     await dateFilter.click();
     await calendar.getByRole('button', { name: 'Friday, 2 October 2026', exact: true }).click();
@@ -737,7 +741,7 @@ test('product More menu requires confirmation, supports cancellation and deletes
     await page.goto('/inventory/purchases');
     await page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ }).click();
     await expect(page.getByText(/^Dove Shampoo ·/)).toHaveCount(0);
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toBeVisible();
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toBeVisible();
     await page.goto('/inventory/usage');
     await expect(page.getByText('No usage recorded yet.', { exact: true })).toBeVisible();
     await expect(page.getByText(/^Dove Shampoo ·/)).toHaveCount(0);
@@ -940,8 +944,8 @@ test('product history keeps context on refresh, Back, return and Close', async (
     await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Dove Shampoo');
     const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
     await receipt.click();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toBeVisible();
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toBeVisible();
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Purchase actions', exact: true })).toHaveCount(2);
     await page.reload();
     await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Dove Shampoo');
@@ -962,12 +966,12 @@ test('product history keeps context on refresh, Back, return and Close', async (
     await page.getByRole('link', { name: 'Purchases', exact: true }).click();
     await choose(page, 'Product', 'Tissues');
     await receipt.click();
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toBeVisible();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toHaveCount(0);
     await choose(page, 'Product', 'All products');
     await expect(page).toHaveURL(/\/inventory\/purchases$/);
     await receipt.click();
     await page.getByRole('button', { name: /^Purchase · 1 Aug 2026/ }).click();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toHaveCount(2);
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toHaveCount(2);
     expect(commands).toHaveLength(0);
 });
