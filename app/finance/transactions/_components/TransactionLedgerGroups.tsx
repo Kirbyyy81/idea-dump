@@ -11,12 +11,14 @@ import {
 
 interface TransactionLedgerGroupsProps {
     isLoading: boolean;
+    ledgerQuery?: string;
     onDelete: (transaction: FinanceTransactionView) => void;
     transactions: FinanceTransactionView[];
 }
 
 export function TransactionLedgerGroups({
     isLoading,
+    ledgerQuery,
     onDelete,
     transactions,
 }: TransactionLedgerGroupsProps) {
@@ -56,7 +58,7 @@ export function TransactionLedgerGroups({
                         </div>
                         <div className="divide-y divide-border-default">
                             {group.transactions.map((transaction) => (
-                                <TransactionLedgerRow key={transaction.id} transaction={transaction} onDelete={onDelete} />
+                                <TransactionLedgerRow key={transaction.id} ledgerQuery={ledgerQuery} transaction={transaction} onDelete={onDelete} />
                             ))}
                         </div>
                     </section>

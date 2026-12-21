@@ -132,6 +132,17 @@ export function TransactionLedgerFilters({
         router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     };
 
+    // Keep free text local while making browser Back and edit links restore it.
+    const changeSearch = (value: string) => {
+        onQueryChange(value);
+        const next = new URLSearchParams(pendingSearchParamsRef.current);
+        next.delete('q');
+        if (value) next.set('search', value);
+        else next.delete('search');
+        pendingSearchParamsRef.current = next.toString();
+        window.history.replaceState(null, '', pendingSearchParamsRef.current ? `${pathname}?${pendingSearchParamsRef.current}` : pathname);
+    };
+
     const setPeriodFilter = (nextPeriod: FinanceLedgerPeriod) => {
         setPeriod(nextPeriod);
         if (nextPeriod === 'custom') return;
@@ -260,7 +271,7 @@ export function TransactionLedgerFilters({
                     <span className="block text-sm text-text-secondary">Search</span>
                     <Input
                         value={query}
-                        onChange={(event) => onQueryChange(event.target.value)}
+                        onChange={(event) => changeSearch(event.target.value)}
                         placeholder="Search transactions"
                     />
                 </label>

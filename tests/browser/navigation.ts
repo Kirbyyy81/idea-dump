@@ -16,7 +16,7 @@ const router = {
     },
     replace: (href: string) => {
         if (changesInventoryPage(href)) window.location.replace(href);
-        else { window.history.replaceState(null, '', href); if (window.location.pathname.startsWith('/inventory')) queryChanged(); }
+        else { window.history.replaceState(null, '', href); if (window.location.pathname.startsWith('/inventory') || window.location.pathname === '/finance/transactions') queryChanged(); }
     },
 };
 export const useRouter = () => router;

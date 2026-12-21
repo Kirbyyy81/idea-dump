@@ -950,6 +950,7 @@ The `finance_private` schema owns share upload reservations, reservation items, 
 - The browser receives the minimal `FinanceDashboardSummary` in the React Server Component payload, without a follow-up dashboard API request.
 - The transaction ledger and review queue receive their existing browser-safe view contracts through the React Server Component payload, without follow-up GET requests.
 - Month changes update the URL and request a fresh server-rendered payload. The selected month defaults to the current month in `Asia/Kuala_Lumpur`.
+- Edit and Split links carry the active ledger filters. Back, Cancel and successful saves return to that filtered ledger. The search box matches rows locally and keeps the text in the URL using `search` so it survives navigation.
 - Transaction filter changes request a fresh server-rendered payload. Mutation endpoints remain client-called so edits, deletes, confirmations, retries, and rejections stay interactive.
 - Recharts and dashboard navigation remain client-side for responsive sizing, keyboard interaction, and filtered transaction links.
 - Clicking a category in the dashboard chart or list opens the transaction ledger with that category (or Uncategorised) and inclusive first/last-day filters for the displayed month. A selected dashboard day does not narrow category navigation to that day; historical months and leap-year boundaries use their own full calendar month.

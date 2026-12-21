@@ -148,3 +148,21 @@ export function financeTransactionsHref(
     const query = searchParams.toString();
     return query ? `/finance/transactions?${query}` : '/finance/transactions';
 }
+
+// Carry only ledger state across editors. Return navigation always stays on the ledger.
+export function financeLedgerQuery(params: Pick<URLSearchParams, 'get'>) {
+    const query = new URLSearchParams();
+    for (const key of [...Object.values(FINANCE_TRANSACTION_FILTER_KEYS), 'status', 'q', 'search']) {
+        const value = params.get(key);
+        if (value) query.set(key, value);
+    }
+    return query.toString();
+}
+
+export function financeLedgerReturnHref(query: string) {
+    return query ? `/finance/transactions?${query}` : '/finance/transactions';
+}
+
+export function financeTransactionEditorHref(id: string, query = '', action: 'edit' | 'split' = 'edit') {
+    return `/finance/transactions/${action}?id=${encodeURIComponent(id)}${query ? '&' + query : ''}`;
+}

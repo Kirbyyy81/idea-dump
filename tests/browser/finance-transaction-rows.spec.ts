@@ -139,3 +139,42 @@ test('Enter in transaction notes validates and saves, and Shift+Enter adds a lin
     await expect(page).toHaveURL('/finance/transactions');
     expect(saved).toMatchObject({ id: transaction.id, amount: 15.5, notes: 'First line\nSecond line' });
 });
+
+test('editing restores the filtered ledger on Back, Cancel and Save', async ({ page }) => {
+    const entry = tagTransactions[0];
+    await page.route('**/api/finance/transactions', route => route.fulfill({ json: { data: entry } }));
+    const filters = new URLSearchParams({
+        tag_ids: entry.tags![0].id, tag_mode: 'include', date_from: '2026-09-01', date_to: '2026-09-30',
+        direction: 'expense', source_id: entry.source_id, uncategorised: 'true',
+    });
+    await page.goto('/finance/transactions?' + filters);
+    const search = page.getByPlaceholder('Search transactions');
+    await search.fill('Trip cafe');
+    filters.set('search', 'Trip cafe');
+    const checkLedger = async () => {
+        await expect(page).toHaveURL(url => url.pathname === '/finance/transactions'
+            && url.searchParams.size === filters.size && [...filters].every(([k, v]) => url.searchParams.get(k) === v));
+        await expect(search).toHaveValue('Trip cafe');
+        await expect(page.getByText('Daily cafe')).toHaveCount(0);
+    };
+    const edit = async () => {
+        await page.getByRole('button', { name: 'Actions for Trip cafe' }).click();
+        const actions = page.getByRole('group', { name: 'Actions for Trip cafe' });
+        const split = new URL((await actions.getByRole('link', { name: 'Split transaction' }).getAttribute('href'))!, page.url());
+        expect(split.searchParams.get('search')).toBe('Trip cafe');
+        await actions.getByRole('link', { name: 'Edit' }).click();
+    };
+    for (const name of ['Back to transactions', 'Cancel']) {
+        await edit();
+        await page.getByRole('link', { name, exact: true }).click();
+        await checkLedger();
+    }
+    await edit();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page).toHaveURL(url => url.pathname === '/finance/transactions');
+    await page.reload();
+    await checkLedger();
+    await page.getByText('Trip cafe', { exact: true }).dblclick();
+    await expect(page).toHaveURL(url => url.pathname === '/finance/transactions/edit'
+        && url.searchParams.get('id') === entry.id && [...filters].every(([k, v]) => url.searchParams.get(k) === v));
+});

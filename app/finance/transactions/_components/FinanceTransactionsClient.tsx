@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { financeLedgerQuery } from '@/lib/finance/transactions/filters';
 import { AppShell } from '@/components/organisms/AppShell';
 import { AddDoodleIcon } from '@/components/atoms/DoodleIcons';
 import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
@@ -34,7 +36,9 @@ export function FinanceTransactionsClient({
     } = useFinanceReferenceData();
     const [transactions, setTransactions] = useState(initialTransactions);
     useEffect(() => { setTransactions(initialTransactions); }, [initialTransactions]);
-    const [query, setQuery] = useState(initialQuery);
+    const searchParams = useSearchParams();
+    const [query, setQuery] = useState(searchParams.get('search') ?? initialQuery);
+    const ledgerQuery = financeLedgerQuery(searchParams);
     const [deleting, setDeleting] = useState<FinanceTransactionView | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
@@ -95,6 +99,7 @@ export function FinanceTransactionsClient({
                         transactions={transactions}
                     />
                     <TransactionLedgerGroups
+                        ledgerQuery={ledgerQuery}
                         isLoading={false}
                         transactions={filteredTransactions}
                         onDelete={setDeleting}
