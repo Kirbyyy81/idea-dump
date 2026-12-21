@@ -31,7 +31,7 @@ Apply `20261028063403_inventory_product_deletion.sql` before releasing the UI. I
 - Estimates use all comparable finished records with known start and finish dates. Divide total consumed quantity by the union of recorded usage intervals. Overlapping days count once; gaps between intervals do not count. Same-day completion contributes one day. Divide unopened quantity by that observed daily rate and show approximate whole days.
 - Countable variants are comparable only when their optional sheets-per-item values match, including an unspecified group. If any stocked group lacks usable history, show **No usage estimate yet** for the product. Compatible group durations are added together.
 - Price history uses original purchase quantities and snapshot sizes. Usual price is total known spend divided by total comparable quantity, across all recorded purchases. Unknown prices are excluded; recorded zero prices remain valid but do not serve as percentage-change denominators.
-- Compare measured products per 100 ml or 100 g, and countable products per individual item. The price checker uses a prospective price for one purchased pack and never changes stock.
+- Compare measured products per 100 ml or 100 g, and countable products per individual item. Price checker applies one offer price to the combined amount of a single product and keeps stock intact.
 - Dates use calendar dates in Asia/Kuala_Lumpur. Historical dates can be entered from 1900 onward; future dates and backwards usage intervals are rejected.
 
 ## Purchase history
@@ -200,7 +200,11 @@ Validation: 65 focused Inventory tests, 870 application tests, the isolated Inve
 
 ## Price checker and product navigation, October 23, 2026
 
-Price checker is a distinct Inventory subpage that inherits the existing Inventory access guard. It does not register a new top-level module, write purchases, or require a database migration. Choose a saved product and size/pack, then enter the quantity and total price. Total volume defaults to size × pack quantity × purchased quantity. Editing the total overrides that calculation, so a 70 ml bottle with 9 ml of samples can be checked using 79 ml. Use product size and quantity resets the override. Enter manually works without any saved products and supports ml, g and whole-item totals. Prices normalize per 100 ml, per 100 g or per item. Empty, invalid and nonpositive totals produce no result; a known zero price remains valid.
+Price checker uses the existing Inventory access guard and keeps offer edits on one page. Search by product name or brand, or open the checker from product details to start with that product selected. **Back to product** returns to the original product. **Check without a saved product** calculates a unit price from a unit, total amount and price. An empty catalogue starts in this mode.
+
+In **Saved variants**, choose a variant and quantity. **Add product** adds another saved variant of the same product. Change the quantity to include more of a variant already listed. **Add free amount** includes extra samples in the same unit. Each row contributes size × items per pack × quantity. For example, a 1,000 ml bottle, a 900 ml refill and a 100 ml sample cost RM0.40 per 100 ml at RM8 total. **Enter total amount** uses the typed total alone. Switching back restores the saved variant rows and samples.
+
+Enter the total after discounts once. The result updates in place per 100 ml, per 100 g or per item. Empty or invalid inputs clear the result. Quantities and item counts must be positive whole numbers. RM0 is valid. The comparison uses the quantity-weighted usual price for compatible purchases, with last paid and lowest under **Price history**. The percentage requires a positive baseline. Mixed sheet counts show the average cost per item with an explanation. Checking offers leaves receipts and stock intact.
 
 Product details link to Purchase history, Usage history and Price checker instead of embedding those workflows. The `product` query parameter filters histories and restores the selected product on refresh or browser Back. Back to product returns to its details; Close or Escape clears the shelf product query. Receipt editing still opens the complete receipt, including other products, preserving its atomic save and Finance linking behavior.
 
