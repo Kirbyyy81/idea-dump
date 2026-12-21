@@ -50,7 +50,7 @@ Open **Edit purchase** on the receipt you want to keep, then choose **Merge purc
 
 Apply the forward migration [20261129171052_inventory_receipt_management.sql](../supabase/migrations/20261129171052_inventory_receipt_management.sql) before deploying these controls. It adds nullable receipt metadata to the existing purchase-item table and extends the existing transaction, ownership and revision checks.
 
-Apply [20261221074504_inventory_bundle_title.sql](../supabase/migrations/20261221074504_inventory_bundle_title.sql) after the receipt management migration and before deploying bundle titles. Existing receipts start with no title.
+Apply [20261221075303_inventory_bundle_title.sql](../supabase/migrations/20261221075303_inventory_bundle_title.sql) after the receipt management migration and before deploying bundle titles. Existing receipts start with no title.
 
 ## Finance linking
 

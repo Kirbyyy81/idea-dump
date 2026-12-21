@@ -108,7 +108,7 @@ try {
     assert.equal((await db.query("select to_regclass('public.inventory_batches') as id")).rows[0].id, null);
     assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosrc like '%inventory_batches%'")).rows[0].n, 0);
     await db.exec(await file('supabase/migrations/20261129171052_inventory_receipt_management.sql'));
-    await db.exec(await file('supabase/migrations/20261221074504_inventory_bundle_title.sql'));
+    await db.exec(await file('supabase/migrations/20261221075303_inventory_bundle_title.sql'));
     assert.deepEqual(await snapshot(upgradeOwner), beforeMerge, 'receipt metadata upgrade preserves the legacy projection');
     assert.deepEqual((await db.query("select proname,proacl,proconfig,prosecdef,proowner from pg_proc where proname in ('inventory_read','inventory_mutate') order by proname")).rows, contractBefore, 'receipt management preserves existing RPC permissions');
     assert.ok((await db.query('select public.inventory_read_items($1) as data', [upgradeOwner])).rows[0].data.purchases
