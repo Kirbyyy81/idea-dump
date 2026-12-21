@@ -35,6 +35,7 @@ function choice<T extends string>(value: unknown, choices: readonly T[], label: 
 function orderDetails(payload: Record<string, unknown>): InventoryOrderDetails {
     const details: InventoryOrderDetails = {};
     for (const [field, label, max] of [
+        ['bundle_title', 'Bundle title', 120],
         ['store_name', 'Store name', 120], ['order_reference', 'Order reference', 120], ['notes', 'Notes', 1000],
     ] as const) {
         if (!(field in payload)) continue;

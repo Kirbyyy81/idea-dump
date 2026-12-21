@@ -74,7 +74,7 @@ export function inventoryReceipts(data: InventoryData): InventoryReceipt[] {
         if (!receipts.has(item.receipt_id)) receipts.set(item.receipt_id, {
             id: item.receipt_id, kind: item.kind, revision: item.revision, purchased_on: item.purchased_on,
             currency: item.currency, finance_transaction_id: item.finance_transaction_id, created_at: item.receipt_created_at,
-            store_name: item.store_name, order_reference: item.order_reference, notes: item.notes,
+            bundle_title: item.bundle_title, store_name: item.store_name, order_reference: item.order_reference, notes: item.notes,
         });
     }
     return [...receipts.values()].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));

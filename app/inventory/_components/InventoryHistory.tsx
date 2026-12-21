@@ -52,7 +52,7 @@ export function PurchaseHistory({ data, productId, purchaseDate, search, canLink
         if (purchaseDate && purchase.purchased_on !== purchaseDate) continue;
         const items = itemsByReceipt.get(purchase.id) ?? [];
         const visibleItems = productId ? items.filter((item) => item.product_id === productId) : items;
-        const orderSearch = normalizeSearch([purchase.store_name, purchase.order_reference].join(' '));
+        const orderSearch = normalizeSearch([purchase.bundle_title, purchase.store_name, purchase.order_reference].join(' '));
         const previewItems = searchTerms.length ? visibleItems.filter(({ snapshot }) => {
             const candidate = `${orderSearch} ${normalizeSearch(`${snapshot.product_name} ${snapshot.variant_label}`)}`;
             return searchTerms.every(term => candidate.includes(term));
@@ -98,9 +98,11 @@ function PurchaseHistoryRow({ purchase, items, visibleItems, previewItems, onEdi
     const existingStock = purchase.kind === 'existing';
     const date = inventoryDateLabel(purchase.purchased_on);
     const productNames = [...new Set(previewItems.map(item => item.snapshot.product_name))];
-    const preview = productNames.slice(0, 3).join(', ') + (productNames.length > 3 ? '…' : '');
+    const names = productNames.slice(0, 3).join(', ') + (productNames.length > 3 ? '…' : '');
+    const preview = purchase.bundle_title?.trim() || names;
     const variant = previewItems.length === 1 ? previewItems[0].snapshot.variant_label : '';
-    const details = [variant, purchase.store_name, purchase.order_reference].filter(Boolean).join(' · ');
+    const match = purchase.bundle_title && previewItems.length < items.length ? names : '';
+    const details = [match, variant, purchase.store_name, purchase.order_reference].filter(Boolean).join(' · ');
     const knownPrices = items.flatMap((item) => item.total_paid === null ? [] : [item.total_paid]);
     const total = knownPrices.reduce((sum, price) => sum + price, 0);
     const amount = knownPrices.length ? money(total) : 'Price unknown';

@@ -44,6 +44,7 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
                     purchased_quantity: line.quantity, original_units: line.quantity * variant.pack_quantity,
                     unopened_units: line.quantity * variant.pack_quantity - line.in_use_quantity,
                     total_paid: line.price === null ? null : line.price * (line.price_mode === 'unit' ? line.quantity : 1),
+                    bundle_title: command.payload.bundle_title?.trim() || null,
                     store_name: command.payload.store_name ?? null, order_reference: command.payload.order_reference ?? null,
                     notes: command.payload.notes ?? null,
                     snapshot: { product_name: product.name, variant_label: variant.label, unit: product.unit, item_label: product.item_label,
@@ -66,7 +67,7 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
             for (const item of items) {
                 Object.assign(item, { kind: command.payload.kind, purchased_on: command.payload.purchased_on, revision: item.revision + 1 });
                 if (command.payload.finance_transaction_id !== undefined) item.finance_transaction_id = command.payload.finance_transaction_id;
-                for (const field of ['store_name', 'order_reference', 'notes'] as const) {
+                for (const field of ['bundle_title', 'store_name', 'order_reference', 'notes'] as const) {
                     const value = command.payload[field];
                     if (value !== undefined) item[field] = value?.trim() || null;
                 }
@@ -82,6 +83,7 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
             const source = data.purchases.find(item => item.receipt_id === source_receipt_id)!;
             const details = {
                 receipt_id, receipt_created_at: target.receipt_created_at, revision: revision + 1,
+                bundle_title: target.bundle_title ?? source.bundle_title,
                 store_name: target.store_name ?? source.store_name, order_reference: target.order_reference ?? source.order_reference,
                 notes: target.notes ?? source.notes, finance_transaction_id: target.finance_transaction_id ?? source.finance_transaction_id,
             };
@@ -142,6 +144,7 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
     await choose(page, 'Product', 'Tissues');
     await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
     let line = page.getByRole('region', { name: 'Cart item 1' });
+    await expect(page.getByLabel('Bundle title')).toBeHidden();
     await line.getByLabel('Quantity purchased').fill('2');
     await line.getByLabel('Price (RM)', { exact: true }).fill('15');
     const priceBounds = await line.getByLabel('Price (RM)', { exact: true }).boundingBox();
@@ -155,6 +158,8 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
     await choose(page, 'Product', 'Dove Shampoo');
     await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
     line = page.getByRole('region', { name: 'Cart item 2' });
+    await expect(page.getByLabel('Bundle title')).toHaveJSProperty('required', false);
+    await page.getByLabel('Bundle title').fill('Weekend essentials');
     await line.getByLabel('Price (RM)', { exact: true }).fill('18');
     state.failNext();
     await page.getByRole('button', { name: 'Add to shelf', exact: true }).click();
@@ -168,7 +173,32 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
     expect(state.commands).toHaveLength(2);
     expect(state.commands[0]).toEqual(state.commands[1]);
     expect(state.commands[0]).not.toHaveProperty('request_id');
-    expect(state.commands[0]).toMatchObject({ action: 'receive', payload: { kind: 'purchase', lines: [{ quantity: 2, price: 15 }, { quantity: 1, price: 18 }] } });
+    expect(state.commands[0]).toMatchObject({ action: 'receive', payload: { kind: 'purchase', bundle_title: 'Weekend essentials', lines: [{ quantity: 2, price: 15 }, { quantity: 1, price: 18 }] } });
+    await page.goto('/inventory/purchases');
+    const search = page.getByLabel('Search purchases', { exact: true });
+    await search.fill('weekend');
+    const receipt = page.getByRole('button', { name: /^Purchase · .*Weekend essentials/ });
+    await expect(receipt).toBeVisible();
+    await expect(receipt).not.toContainText('Tissues');
+    await search.fill('tissues');
+    await expect(receipt).toContainText('Tissues');
+});
+test('names an existing bundle and restores the product preview when cleared', async ({ page }) => {
+    await setup(page);
+    await page.goto('/inventory/purchases');
+    const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
+    const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
+    const title = editor.getByLabel('Bundle title');
+    const save = editor.getByRole('button', { name: 'Save purchase', exact: true });
+    await receipt.dblclick();
+    await title.fill('October restock');
+    await save.click();
+    await expect(receipt).toContainText('October restock');
+    await receipt.dblclick();
+    await expect(title).toHaveValue('October restock');
+    await title.clear();
+    await save.click();
+    await expect(receipt).toContainText('Dove Shampoo, Tissues');
 });
 test('creates a product from the receiving cart and adds existing opened stock', async ({ page }) => {
     const { commands } = await setup(page);
