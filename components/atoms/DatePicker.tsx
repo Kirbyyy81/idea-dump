@@ -15,6 +15,7 @@ interface DatePickerProps {
     required?: boolean;
     clearable?: boolean;
     max?: string;
+    today?: string;
     'data-finance-field'?: string;
     value: string;
     onChange: (value: string) => void;
@@ -65,6 +66,7 @@ export function DatePicker({
     required,
     clearable = false,
     max,
+    today: todayInput = getTodayInputDate(),
     'data-finance-field': financeField,
     value,
     onChange,
@@ -80,7 +82,7 @@ export function DatePicker({
     const [isOpen, setIsOpen] = useState(false);
     const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0, width: 0 });
     const selectedDate = parseInputDate(value);
-    const [viewDate, setViewDate] = useState(() => selectedDate ?? parseInputDate(getTodayInputDate()) ?? new Date());
+    const [viewDate, setViewDate] = useState(() => selectedDate ?? parseInputDate(todayInput) ?? new Date());
     const dialogId = `date-picker-${useId()}`;
     const controlId = id ?? `${dialogId}-trigger`;
 
@@ -202,7 +204,7 @@ export function DatePicker({
     };
 
     const jumpToToday = () => {
-        const today = parseInputDate(getTodayInputDate()) ?? new Date();
+        const today = parseInputDate(todayInput) ?? new Date();
         setViewDate(today);
         chooseDate(today);
     };
@@ -279,7 +281,7 @@ export function DatePicker({
                             const inputDate = formatInputDate(date);
                             const isSelected = value === inputDate;
                             const isOutsideMonth = date.getMonth() !== viewDate.getMonth();
-                            const isToday = inputDate === getTodayInputDate();
+                            const isToday = inputDate === todayInput;
 
                             return (
                                 <button
@@ -308,7 +310,7 @@ export function DatePicker({
                     <div className="mt-2 flex justify-end border-t border-border-subtle pt-2">
                         {clearable && value && <button type="button" className="btn-ghost mr-auto h-7 min-h-7 px-3"
                             aria-label={`Clear ${ariaLabel ?? 'date'}`} onClick={() => { onChange(''); closePicker(); }}>Clear</button>}
-                        <button type="button" className="btn-ghost h-7 min-h-7 px-3" disabled={Boolean(max && getTodayInputDate() > max)} onClick={jumpToToday}>
+                        <button type="button" className="btn-ghost h-7 min-h-7 px-3" disabled={Boolean(max && todayInput > max)} onClick={jumpToToday}>
                             Today
                         </button>
                     </div>

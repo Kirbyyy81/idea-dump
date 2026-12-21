@@ -43,6 +43,7 @@ import {
     listFinanceRules,
     listFinanceReviewQueue,
     listFinanceSources,
+    listFinanceSourceBalances,
     listFinanceReviewDuplicateTransactionsByIds,
     listActiveFinanceCategoryReferences,
     listActiveFinanceRules,
@@ -122,6 +123,7 @@ import {
     FinanceReferenceOption,
     FinanceRule,
     FinanceSourceDetail,
+    FinanceSourceBalance,
     FinanceTransaction,
 } from '@/lib/types';
 
@@ -146,6 +148,7 @@ function toFinanceCategoryDetail(value: FinanceCategoryDetail): FinanceCategoryD
 function toFinanceSourceDetail(value: FinanceSourceDetail): FinanceSourceDetail {
     return {
         ...toFinanceReferenceOption(value),
+        balance_tracking_start_date: value.balance_tracking_start_date ?? null,
         filename_aliases: value.filename_aliases || [],
         ocr_aliases: value.ocr_aliases || [],
         is_archived: Boolean(value.is_archived),
@@ -270,6 +273,10 @@ export async function updateFinanceSourceForUser(userId: string, input: FinanceS
     const { data, error } = await updateFinanceSource(userId, input.id, input.updates);
     if (error) {
         if (error.code === '23505') fail('This source name already exists', 409);
+        if (error.code === '40001') fail('Source changed concurrently. Reload and retry.', 409);
+        if (error.code === '23514' && input.updates.balance_tracking_start_date) {
+            fail('Restore the source before enabling balance tracking', 409);
+        }
         throw error;
     }
     if (!data) fail('Source not found', 404);
@@ -625,16 +632,19 @@ export async function getFinanceDashboard(userId: string, requestedMonth: string
     if (selectedDate !== null && (normalizeFinanceDate(selectedDate) !== selectedDate || !selectedDate.startsWith(`${monthRange.month}-`))) {
         fail('Date must be a valid day in the selected month');
     }
-    const [monthRows, recentResult, budgetCycles] = await Promise.all([
+    const [monthRows, recentResult, budgetCycles, balances] = await Promise.all([
         listFinanceDashboardMonthTransactions(userId, monthRange.monthStart, monthRange.nextMonthStart, DASHBOARD_PAGE_SIZE, tags),
         listFinanceDashboardRecentTransactions(userId, monthRange.monthStart, monthRange.nextMonthStart, selectedDate, tags),
         getFinanceDashboardBudgets(userId, monthRange.month),
+        listFinanceSourceBalances(userId),
     ]);
     if (recentResult.error) throw recentResult.error;
+    if (balances.error) throw balances.error;
     const aggregate = aggregateFinanceDashboard(monthRows as FinanceDashboardRow[]);
     return {
         total_expense: aggregate.total_expense,
         budget_cycles: budgetCycles,
+        source_balances: (balances.data ?? []) as FinanceSourceBalance[],
         total_income: aggregate.total_income,
         net_cash_flow: aggregate.net_cash_flow,
         recent_transactions: ((recentResult.data || []) as unknown as FinanceTransaction[]).map((transaction) => (

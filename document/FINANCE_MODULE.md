@@ -27,6 +27,14 @@ The module provides:
 
 The current product is not a bank integration, bookkeeping system, or multi-currency accounting platform. Finance v1 supports MYR only.
 
+## Source balances
+
+Apply `20261221160000_finance_source_balances.sql` before deploying the web changes. Existing sources start with tracking off. In Finance → Settings → Sources, enable **Track balance** and choose the first day to count. A source starts at RM 0. The dashboard shows the change since that day, which can differ from the bank balance. Turning tracking off or archiving clears the start date and preserves payments. Restoring leaves tracking off.
+
+The source API accepts a nullable ISO `balance_tracking_start_date`. An omitted field preserves the existing date on update. Enabling tracking or changing the date initializes `finance_private.source_balances` from confirmed MYR payments. The existing per-user ledger lock serializes payment writes with tracking changes. A database trigger updates the stored balance as part of the write, reversing the old contribution on edits and deletions. Each source counts its own side of a transfer and the original charge for a split.
+
+The dashboard calls `finance_source_balances` to read the latest saved amount effective today in Kuala Lumpur for each tracked source, independently of the selected month and day. The read never scans transactions for balances. A future payment creates a dated total and earlier corrections also update later totals. These are running totals for current and scheduled payments, not historical statements. **View transactions** opens the same inclusive range in the ledger, where split allocations appear individually. Future starts show RM 0 with the button disabled until the first day.
+
 ## Personal budgets
 
 `/finance/budgets` supports weekly, monthly, custom 1-to-365-day, and one-time MYR budgets. The Finance sidebar links to it. The server-rendered dashboard passes the selected reporting month to `finance_budget_dashboard` and returns `budget_cycles` entries (`budget_id`, saved `name`, `cycle`). In the current Kuala Lumpur month it ranks active budgets by over budget, limit reached, needs attention, on track, then exact usage, and returns at most three recurring budgets. All active one-time budgets are appended in every reporting month, including past and future months, until archived. Previous months show a separate card for every frozen cycle ending in that month, including archived budgets and partial cycles. The inclusive final day determines the month for cycles spanning two months; totals always cover the whole cycle. Saved names, limits and totals come from each immutable cycle, never current settings or recalculated transactions. Historical cards are static summaries; current cards link to the budget details. Empty and future months do not fall back to current recurring budgets. No dashboard HTTP endpoint is reintroduced.

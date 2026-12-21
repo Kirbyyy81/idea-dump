@@ -41,6 +41,12 @@ beforeEach(() => {
 });
 
 describe('Finance transaction repository filters', () => {
+    it('reads saved balances by owner independently of the reporting month and day', async () => {
+        const summary = await getFinanceDashboard('user-1', '2026-09', '2026-09-17');
+        expect(database.rpc).toHaveBeenCalledWith('finance_source_balances', { p_user_id: 'user-1' });
+        expect(summary.source_balances).toEqual([]);
+    });
+
     it('filters only recent transactions by day while keeping monthly aggregation and tenant scope', async () => {
         await getFinanceDashboard('user-1', '2026-09', '2026-09-17');
         expect(database.rpc).toHaveBeenCalledWith('finance_budget_dashboard', { p_user_id: 'user-1', p_month: '2026-09' });

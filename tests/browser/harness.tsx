@@ -3,6 +3,7 @@ import { TransferRulesPanel } from '@/app/finance/settings/_components/TransferR
 import { FinanceTransactionsClient } from '@/app/finance/transactions/_components/FinanceTransactionsClient';
 import { FinanceTransactionEditor } from '@/app/finance/transactions/edit/_components/FinanceTransactionEditor';
 import { FinanceSplitEditor } from '@/app/finance/transactions/split/_components/FinanceSplitEditor';
+import { SourcesSettingsPanel } from '@/app/finance/settings/_components/SourcesSettingsPanel';
 import { TagsSettingsPanel } from '@/app/finance/settings/_components/TagsSettingsPanel';
 import { tagTransactions } from './finance-tags-fixture';
 import { RulesSettingsPanel } from '@/app/finance/settings/_components/RulesSettingsPanel';
@@ -10,7 +11,7 @@ import { AlertDialog } from '@/components/molecules/AlertDialog';
 import { createRoot } from 'react-dom/client';
 import { FinanceBudgetsClient } from '@/app/finance/budgets/_components/FinanceBudgetsClient';
 import { FinanceReferenceDataProvider } from '@/app/finance/_components/FinanceReferenceData';
-import type { FinanceBudgetDetail, FinanceBudgetPage, FinanceBudgetSummary, FinanceReviewCandidate, FinanceDashboardBudget, FinanceTransaction, FinanceTransactionSplit, FinanceTransactionView } from '@/lib/types';
+import type { FinanceBudgetDetail, FinanceBudgetPage, FinanceBudgetSummary, FinanceReviewCandidate, FinanceDashboardBudget, FinanceSourceBalance, FinanceTransaction, FinanceTransactionSplit, FinanceTransactionView } from '@/lib/types';
 import { FinanceTransactionEntry } from '@/app/finance/add/_components/FinanceTransactionEntry';
 import { FinanceShareTargetProvider } from '@/app/finance/_components/FinanceShareTargetProvider';
 import { AlertProvider } from '@/lib/contexts/AlertContext';
@@ -31,13 +32,15 @@ const dashboardMonth = dashboardParams.get('month') || '2026-09';
 const budgetMonthsEnabled = (window as unknown as { dashboardBudgetMonths?: boolean }).dashboardBudgetMonths;
 const oneTimeBudgets = (window as unknown as { dashboardOneTimeBudgets?: FinanceDashboardBudget[] }).dashboardOneTimeBudgets ?? [];
 const olderDayTransaction = { ...dashboardFixture.recent_transactions[0], id: 'older-transaction', merchant: 'Earlier day cafe', finance_payee: null, transaction_date: '2026-09-17' };
+const sourceBalances = (window as unknown as { sourceBalances?: FinanceSourceBalance[] }).sourceBalances;
 const dashboardSummary = dashboardDate ? { ...dashboardFixture, recent_transactions: [...dashboardFixture.recent_transactions, olderDayTransaction].filter((item) => item.transaction_date === dashboardDate) } : dashboardFixture;
 createRoot(document.getElementById('root')!).render(<FinanceReferenceDataProvider>
     {window.location.pathname === '/logs'
         ? <AlertProvider><AlertDialog /><LogsPage /></AlertProvider>
         : window.location.pathname === '/finance'
         ? <FinanceDashboardClient month={dashboardMonth} today={budgetMonthsEnabled ? '2026-10-02' : '2026-09-22'} selectedDate={dashboardDate}
-            summary={budgetMonthsEnabled ? { ...dashboardSummary, budget_cycles: [...(dashboardBudgetMonths[dashboardMonth] ?? []), ...oneTimeBudgets] } : dashboardSummary} />
+            summary={{ ...dashboardSummary, source_balances: sourceBalances,
+                budget_cycles: budgetMonthsEnabled ? [...(dashboardBudgetMonths[dashboardMonth] ?? []), ...oneTimeBudgets] : dashboardSummary.budget_cycles }} />
         : window.location.pathname === '/finance/transactions'
         ? <AlertProvider><AlertDialog /><FinanceTransactionsClient initialTransactions={transactions} initialQuery="" /></AlertProvider>
         : window.location.pathname === '/finance/transactions/edit'
@@ -46,6 +49,8 @@ createRoot(document.getElementById('root')!).render(<FinanceReferenceDataProvide
         ? <AlertProvider><FinanceSplitEditor initialSplit={(window as unknown as { splitInitial?: FinanceTransactionSplit }).splitInitial} /></AlertProvider>
         : window.location.pathname === '/finance/settings' && dashboardParams.get('section') === 'transfers'
         ? <TransferRulesPanel />
+        : window.location.pathname === '/finance/settings' && dashboardParams.get('section') === 'sources'
+        ? <AlertProvider><AlertDialog /><SourcesSettingsPanel /></AlertProvider>
         : window.location.pathname === '/finance/settings' && dashboardParams.get('section') === 'tags'
         ? <AlertProvider><AlertDialog /><TagsSettingsPanel /></AlertProvider>
         : window.location.pathname === '/finance/settings' && dashboardParams.get('section') === 'rules'

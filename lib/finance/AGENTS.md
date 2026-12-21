@@ -76,6 +76,11 @@
 - One-time budgets have null start/end dates and no renewal. Count all matching confirmed transactions, append all active one-time cards in every dashboard month, and remove them when archived. Archive freezes the cumulative snapshot; restore resumes matching without a new date window. Hide pace markers for undated cycles.
 - Reconcile due tagged cycles under the Finance ledger lock before transaction or tag membership writes. Preserve frozen history and category-learning boundaries. Run `npm run test:finance-budget-tags:db` (included in `npm test`) plus the usual budget browser and independent-session database suites.
 
+## Source balances
+
+- Read saved totals through `finance_source_balances` on the dashboard. Keep tracked source updates in the same database transaction as the original payment change under the per-user ledger lock. Only enabling tracking or changing the start date should sum historical payments.
+- Include each eligible transfer leg and count split payments once. Match the card link to the source and its full tracking window through today in Kuala Lumpur. Validate with the transfer and split database runners and `tests/browser/finance-source-balances.spec.ts`.
+
 ## Internal transfers
 
 - Keep `expense` and `income` as the stored directions. A valid transfer links exactly two confirmed, equal MYR entries from different owner sources; `transfer_id` controls exclusion from all income, expense, chart, ledger-group and budget totals.
