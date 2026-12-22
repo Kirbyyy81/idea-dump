@@ -2,6 +2,40 @@ import { describe, expect, it } from 'vitest';
 import { addBudgetDays, budgetDecimal, budgetMinorUnits, calculateBudgetMetrics, formatBudgetMoney, formatBudgetDateRange, matchesBudgetFilters, nextBudgetBoundary, prioritizeBudgets, startOfBudgetPeriod } from '@/lib/finance/budgets/calculations';
 import { parseBudgetDetailQuery, parseBudgetListQuery, parseBudgetMutation, validateBudgetConfiguration } from '@/lib/finance/budgets/validation';
 import { budgetConfiguration, budgetFixture } from './fixtures/finance-budgets';
+import { budgetTransactionsQuery } from '@/lib/finance/budgets/ledger';
+import { financeLedgerQuery } from '@/lib/finance/transactions/filters';
+
+describe('budget transaction links', () => {
+    it('maps a single source, uncategorised, excluded tags and a cross-year cycle to ledger controls', () => {
+        const budget = budgetFixture();
+        Object.assign(budget.current_cycle!, { start_date: '2026-12-28', end_date: '2027-01-04' });
+        Object.assign(budget.configuration, {
+            source_ids: ['bank'], include_uncategorised: true, excluded_tag_ids: ['travel', 'work'],
+        });
+        const params = new URLSearchParams(budgetTransactionsQuery(budget));
+        expect(Object.fromEntries(params)).toEqual({
+            date_from: '2026-12-28', date_to: '2027-01-03', source_id: 'bank', uncategorised: 'true',
+            tag_ids: 'travel,work', tag_mode: 'exclude', direction: 'non_transfer',
+        });
+    });
+
+    it.each([
+        { source_ids: ['bank', 'card'] },
+        { category_ids: ['food'], include_uncategorised: true },
+        { tag_ids: ['travel'], excluded_tag_ids: ['work'] },
+        { filter_logic: 'or', category_ids: ['food'], tag_ids: ['travel'] },
+        { sources: [{ id: null, original_id: 'deleted' }] },
+    ])('retains the saved budget through edits for complex filters %o', settings => {
+        const budget = budgetFixture();
+        Object.assign(budget.configuration, settings);
+        const params = new URLSearchParams(budgetTransactionsQuery(budget));
+        params.set('id', 'payment');
+        params.set('returnTo', 'https://example.com/');
+        expect(Object.fromEntries(new URLSearchParams(financeLedgerQuery(params)))).toEqual({
+            budget_id: budget.id, date_from: '2026-09-14', date_to: '2026-09-20', direction: 'non_transfer',
+        });
+    });
+});
 
 describe('budget schedules and calculations', () => {
     it.each([

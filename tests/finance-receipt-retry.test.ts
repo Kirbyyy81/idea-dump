@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 const repo = vi.hoisted(() => ({
+    getScreenshotReviewSuggestions: vi.fn().mockResolvedValue(null),
     findFinanceReviewCandidate: vi.fn(), updateFinanceReviewCandidate: vi.fn(), updateFinanceIntakeSourceEvidence: vi.fn().mockResolvedValue({ error: null }),
     listActiveFinanceSources: vi.fn(), listRuntimeFinanceSourceTemplates: vi.fn().mockResolvedValue({ data: [] }),
     listRuntimeFinanceFieldTemplates: vi.fn().mockResolvedValue({ data: [] }), listActiveFinanceRules: vi.fn().mockResolvedValue({ data: [] }),
@@ -42,4 +43,32 @@ it('returns success when screenshot Retry finds a category and complete details'
     repo.autoConfirmFinanceScreenshot.mockResolvedValueOnce({ data: { confirmed: true }, error: null });
     expect(await resolveFinanceReviewCandidateForUser('user', 'candidate', 'retry', {}, '2026-09-09')).toEqual({ kind: 'success' });
     expect(repo.autoConfirmFinanceScreenshot).toHaveBeenCalledWith('user', 'candidate');
+});
+
+it('applies corrections to screenshot Retry only after identifying the source and respects manual rules', async () => {
+    const text = 'Points overview\nReason for credit\nCity Rewards\nExample Wallet';
+    repo.findFinanceReviewCandidate.mockResolvedValue({ data: {
+        id: 'candidate', intake_item_id: 'intake', status: 'pending', payload: {},
+        intake: { source: 'screenshot', ocr_normalized_text: text },
+    } });
+    repo.updateFinanceReviewCandidate.mockImplementation(async (_user, _candidate, update) => ({ data: { id: 'candidate', ...update } }));
+    repo.getScreenshotReviewSuggestions.mockClear().mockResolvedValue({ merchant: 'City Rewards', direction: 'income' });
+    repo.listActiveFinanceRules.mockResolvedValue({ data: [] });
+    repo.listActiveFinanceSources.mockResolvedValue({ data: [] });
+    const retry = () => resolveFinanceReviewCandidateForUser('owner', 'candidate', 'retry', {}, '2026-12-19');
+    const payload = () => repo.updateFinanceReviewCandidate.mock.calls.at(-1)![2].payload;
+    await retry();
+    expect(repo.getScreenshotReviewSuggestions).not.toHaveBeenCalled();
+    repo.listActiveFinanceSources.mockResolvedValue({ data: [{ id: 'wallet', name: 'Example Wallet', is_archived: false }] });
+    await retry();
+    expect(repo.getScreenshotReviewSuggestions).toHaveBeenCalledWith(expect.objectContaining({
+        p_user_id: 'owner', p_source_id: 'wallet', p_text: text,
+    }));
+    expect(payload()).toMatchObject({ merchant: 'City Rewards', direction: 'income', screenshot_suggestions: ['merchant', 'direction'] });
+    repo.listActiveFinanceRules.mockResolvedValue({ data: [{ id: 'manual', name: 'Manual', source: 'screenshot',
+        match_type: 'screenshot_text', pattern: 'Points overview', merchant_name: 'My Wallet', direction: 'expense', is_active: true }] });
+    await retry();
+    expect(repo.getScreenshotReviewSuggestions).toHaveBeenCalledTimes(1);
+    expect(payload()).toMatchObject({ merchant: 'My Wallet', direction: 'expense' });
+    expect(payload().screenshot_suggestions).toBeUndefined();
 });

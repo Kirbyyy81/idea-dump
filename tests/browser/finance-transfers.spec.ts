@@ -31,6 +31,8 @@ test('previews both entries and explicitly saves a reusable transfer rule', asyn
     await page.keyboard.press('Tab'); await expect(rule).toBeFocused(); await page.keyboard.press('Space');
     await expect(rule).toHaveAttribute('aria-checked', 'true');
     await expect(region.getByText(/within 10 minutes/)).toBeVisible();
+    await expect(region.getByText(/same transaction date/)).toBeVisible();
+    await expect(region.getByText(/sets both categories to Internal Transfer/)).toBeVisible();
     await expect(region.getByText(/Other entry: TNG · Incoming RM\s*100\.00 · My Ryt/)).toBeVisible();
     const bounds = await rule.boundingBox(); const regionBounds = await region.boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(regionBounds!.x + regionBounds!.width);
@@ -71,23 +73,38 @@ test('does not offer internal transfer linking in Review', async ({ page }) => {
 });
 
 test('shows neutral transfer rows and protects the linked financial fields', async ({ page }) => {
-    const transaction = { ...tagTransactions[0], transfer_id: 'transfer-1', transfer: { id: 'transfer-1', created_at: first.version,
+    const category = { id: 'transfer-category', name: 'Internal Transfer', is_archived: false };
+    const transaction = { ...tagTransactions[0], category_id: category.id, category, transfer_id: 'transfer-1', transfer: { id: 'transfer-1', created_at: first.version,
         outgoing_transaction_id: tagTransactions[0].id, incoming_transaction_id: 'other-entry',
         outgoing_source: { id: 'ryt', name: 'Ryt' }, incoming_source: { id: 'tng', name: 'TNG' } } };
     await page.addInitScript(transaction => { (window as unknown as { transactionInitial: unknown }).transactionInitial = [transaction]; }, transaction);
     await page.goto('/finance/transactions');
     const row = page.locator('[data-finance-transaction-row="default"]');
-    await expect(row.getByText('Internal transfer · Ryt → TNG')).toBeVisible();
+    await expect(row.getByRole('group', { name: 'Transaction metadata' }).getByText('Internal Transfer', { exact: true })).toBeVisible();
+    await expect(row).not.toContainText('Internal transfer ·');
     await expect(row).not.toContainText('-RM'); await expect(row).not.toContainText('+RM');
     await page.goto('/finance/transactions/edit?id=' + transaction.id);
+    await expect(page.getByText('Internal transfer · Ryt → TNG')).toBeVisible();
     await expect(page.locator('#edit-amount')).toBeDisabled();
     await expect(page.locator('#edit-source')).toBeDisabled();
     await expect(page.locator('#edit-notes')).toBeEnabled();
+    await page.locator('#edit-notes').fill('Keep this change');
+    await expect(page.getByRole('button', { name: 'Unlink transfer' })).toBeDisabled();
+    await page.locator('#edit-notes').fill('');
     await expect(page.getByRole('link', { name: 'View other entry' })).toHaveAttribute('href', '/finance/transactions/edit?id=other-entry');
     let deleted: unknown;
     await page.route('**/api/finance/transfers', async route => { deleted = route.request().postDataJSON(); await route.fulfill({ json: { success: true } }); });
     await page.getByRole('button', { name: 'Unlink transfer' }).click();
     await expect.poll(() => deleted).toEqual({ id: 'transfer-1', version: first.version });
+});
+
+test('shows the saved category without a fallback transfer label', async ({ page }) => {
+    const transaction = { ...tagTransactions[0], transfer_id: 'transfer-1', category_id: 'gifts', category: { id: 'gifts', name: 'Gifts' } };
+    await page.addInitScript(value => { Object.assign(window, { transactionInitial: [value] }); }, transaction);
+    await page.goto('/finance/transactions');
+    const row = page.locator('[data-finance-transaction-row="default"]');
+    await expect(row.getByText('Gifts', { exact: true })).toBeVisible();
+    await expect(row).not.toContainText('Internal transfer');
 });
 
 test('disables and deletes saved matching rules', async ({ page }) => {
@@ -103,4 +120,23 @@ test('disables and deletes saved matching rules', async ({ page }) => {
     await expect(page.getByText('Ryt → TNG (disabled)')).toBeVisible();
     await page.getByRole('button', { name: 'Delete rule' }).click();
     await expect(page.getByText('No saved transfer rules.')).toBeVisible();
+});
+
+test('a notes-only save keeps the linked category even before reference data includes it', async ({ page }) => {
+    const category = { id: '40000000-0000-4000-8000-000000000001', name: 'Internal Transfer', is_archived: false };
+    const linked = { ...tagTransactions[0], category, category_id: category.id, transfer_id: 'transfer-1',
+        transfer: { id: 'transfer-1', created_at: first.version, outgoing_transaction_id: first.id,
+            incoming_transaction_id: 'other-entry', outgoing_source: { id: 'ryt', name: 'Ryt' }, incoming_source: { id: 'tng', name: 'TNG' } } };
+    await page.addInitScript(value => { Object.assign(window, { transactionEditInitial: value }); }, linked);
+    let saved: unknown;
+    await page.route('**/api/finance/transactions', async route => {
+        saved = route.request().postDataJSON();
+        await route.fulfill({ json: { data: linked } });
+    });
+    await page.goto('/finance/transactions/edit?id=' + linked.id);
+    await expect(page.locator('#edit-category')).toContainText('Internal Transfer');
+    await expect(page.locator('#edit-category')).toBeEnabled();
+    await page.locator('#edit-notes').fill('Wallet top-up');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(() => saved).toMatchObject({ category_id: category.id, notes: 'Wallet top-up' });
 });

@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DeleteDoodleIcon, EditDoodleIcon, MoreDoodleIcon, SplitDoodleIcon } from '@/components/atoms/DoodleIcons';
 import type { FinanceTransactionView } from '@/lib/types';
-import { financeSplitHref } from '@/lib/finance/transactions/splitValues';
+import { financeTransactionEditorHref } from '@/lib/finance/transactions/filters';
 import { formatCurrency } from '@/lib/utils';
 import { FinanceTransactionRow } from '../../_components/FinanceTransactionRow';
 
 interface TransactionLedgerRowProps {
     transaction: FinanceTransactionView;
+    ledgerQuery?: string;
     onDelete: (transaction: FinanceTransactionView) => void;
 }
 
@@ -20,12 +21,14 @@ export function getFinanceTransactionRecipient(transaction: FinanceTransactionVi
 
 export function TransactionLedgerRow({
     transaction,
+    ledgerQuery,
     onDelete,
 }: TransactionLedgerRowProps) {
     const router = useRouter();
     const splitPaymentId = transaction.split_payment_id;
-    const splitHref = financeSplitHref(splitPaymentId ?? transaction.id);
-    const editHref = `/finance/transactions/edit?id=${encodeURIComponent(splitPaymentId ?? transaction.id)}`;
+    const paymentId = splitPaymentId ?? transaction.id;
+    const splitHref = financeTransactionEditorHref(paymentId, ledgerQuery, 'split');
+    const editHref = financeTransactionEditorHref(paymentId, ledgerQuery);
     const [isPopoverOpen, setIsPopoverOpen] = useState(false);
     const popoverId = useId();
     const containerRef = useRef<HTMLSpanElement>(null);
@@ -76,8 +79,7 @@ export function TransactionLedgerRow({
                 merchant={transaction.merchant}
                 sourceName={transaction.finance_source?.name}
                 categoryName={transaction.category?.name ?? null}
-                transferLabel={transaction.transfer_id ? transaction.transfer
-                    ? `Internal transfer · ${transaction.transfer.outgoing_source.name} → ${transaction.transfer.incoming_source.name}` : 'Internal transfer' : null}
+                isTransfer={Boolean(transaction.transfer_id)}
                 direction={transaction.direction}
                 formattedAmount={formatCurrency(transaction.amount, transaction.currency || 'MYR')}
                 actions={

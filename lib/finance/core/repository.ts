@@ -1,3 +1,6 @@
+import type { FinancePayeeCategoryUpdate, FinanceScreenshotReviewInput } from '@/lib/types';
+import type { FinanceSourceCreateInput } from '@/lib/finance/core/schemas';
+import type { FinanceTransactionFilters } from '@/lib/finance/transactions/filters';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { FinanceCategory, FinanceSplitAllocation, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
@@ -122,10 +125,16 @@ export async function deleteFinanceCategory(userId: string, categoryId: string) 
     });
 }
 
+const SOURCE_DETAILS = 'id, name, filename_aliases, ocr_aliases, is_archived, balance_tracking_start_date';
+
+export async function listFinanceSourceBalances(userId: string) {
+    return createAdminClient().rpc('finance_source_balances', { p_user_id: userId });
+}
+
 export async function listFinanceSources(userId: string) {
     return createAdminClient()
         .from('dim_finance_sources')
-        .select('id, name, filename_aliases, ocr_aliases, is_archived')
+        .select(SOURCE_DETAILS)
         .eq('user_id', userId)
         .order('is_archived')
         .order('name');
@@ -178,6 +187,11 @@ export async function listRuntimeFinanceSourceTemplates(userId: string) {
         .limit(40);
 }
 
+export async function getScreenshotReviewSuggestions(input: FinanceScreenshotReviewInput): Promise<unknown> {
+    const { data, error } = await createAdminClient().rpc('finance_screenshot_review_suggestions', input);
+    return error ? null : data;
+}
+
 export async function listRuntimeFinanceFieldTemplates(userId: string) {
     return createAdminClient()
         .from('finance_parser_templates')
@@ -199,16 +213,12 @@ export async function listRuntimeFinanceFieldTemplates(userId: string) {
 
 export async function createFinanceSource(
     userId: string,
-    input: {
-        name: string;
-        filename_aliases: string[];
-        ocr_aliases: string[];
-    }
+    input: FinanceSourceCreateInput
 ) {
     return createAdminClient()
         .from('dim_finance_sources')
         .insert({ user_id: userId, ...input })
-        .select('id, name, filename_aliases, ocr_aliases, is_archived')
+        .select(SOURCE_DETAILS)
         .single();
 }
 
@@ -230,7 +240,7 @@ export async function updateFinanceSource(
         .update(updates)
         .eq('id', sourceId)
         .eq('user_id', userId)
-        .select('id, name, filename_aliases, ocr_aliases, is_archived')
+        .select(SOURCE_DETAILS)
         .maybeSingle();
 }
 
@@ -349,7 +359,7 @@ export async function listFinanceTransactions(
         date: string | null;
         dateFrom: string | null;
         dateTo: string | null;
-        direction: FinanceTransaction['direction'] | 'transfer' | null;
+        direction: FinanceTransactionFilters['direction'];
         uncategorised: boolean;
         pageSize: number;
     }
@@ -385,6 +395,7 @@ export async function listFinanceTransactions(
             if (options.dateTo) query = query.lte('transaction_date', options.dateTo);
         }
         if (options.direction === 'transfer') query = query.not('transfer_id', 'is', null);
+        else if (options.direction === 'non_transfer') query = query.is('transfer_id', null);
         else if (options.direction) query = query.eq('direction', options.direction).is('transfer_id', null);
         if (options.query) {
             const filters = [
@@ -450,6 +461,13 @@ export async function updateFinanceTransaction(
 export function autoConfirmFinanceScreenshot(userId: string, candidateId: string) {
     return createAdminClient().rpc('finance_auto_confirm_screenshot', {
         p_user_id: userId, p_candidate_id: candidateId,
+    });
+}
+
+export function financePayeeCategorySettings(userId: string, input?: FinancePayeeCategoryUpdate) {
+    return createAdminClient().rpc('finance_payee_category_settings', {
+        p_user_id: userId, p_payee_id: input?.payee_id ?? null,
+        p_direction: input?.direction ?? null, p_category_id: input?.category_id ?? null,
     });
 }
 
@@ -692,12 +710,23 @@ export async function commitFinanceShareBatch(
     });
 }
 
-export async function getOwnedActiveFinanceShareBatch(userId: string) {
-    const { data, error } = await createAdminClient().rpc('finance_get_active_share_batch_v1', {
+export async function getOwnedActiveFinanceShareBatches(userId: string) {
+    const { data, error } = await createAdminClient().rpc('finance_get_share_queue_v1', {
         p_user_id: userId,
     });
     if (error) throw error;
-    return data && typeof data === 'object' ? data as Record<string, unknown> : null;
+    if (!Array.isArray(data)) throw new Error('Invalid Finance queue');
+    return data as unknown[];
+}
+
+export async function hasFinanceShareCommit(userId: string, batchId: string, reservationId: string) {
+    const { data, error } = await createAdminClient().rpc('finance_share_commit_exists_v1', {
+        p_user_id: userId,
+        p_batch_id: batchId,
+        p_reservation_id: reservationId,
+    });
+    if (error) throw error;
+    return data === true;
 }
 
 function financeDateWithOffset(value: string, offset: number) {

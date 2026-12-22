@@ -1,5 +1,6 @@
 import type {
     FinanceCandidatePayload,
+    FinanceScreenshotReviewInput,
     FinanceReceiptProcessing,
     FinanceCandidateTransaction,
     FinanceDuplicateOutcome,
@@ -73,6 +74,8 @@ export interface OcrSuccessData {
 export interface FinanceRepository {
     authenticate(accessToken: string): Promise<AuthenticatedUser | null>;
     canAccessFinance(userId: string): Promise<boolean>;
+    beginDirectOcr(userId: string, attemptId: string): Promise<boolean>;
+    endDirectOcr(userId: string, attemptId: string): Promise<boolean>;
     beginIntake(input: {
         userId: string;
         imageHash: string;
@@ -82,6 +85,7 @@ export interface FinanceRepository {
         processingVersion: number;
     }): Promise<BeginIntakeResult>;
     loadContext(userId: string): Promise<FinanceContext>;
+    getScreenshotReviewSuggestions(input: FinanceScreenshotReviewInput): Promise<unknown>;
     assessDuplicate(input: {
         userId: string;
         intakeId: string;

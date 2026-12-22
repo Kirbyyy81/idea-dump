@@ -1,5 +1,6 @@
 import { parseFinanceSplitParts } from '@/lib/finance/transactions/splits';
 import { listFinanceTags } from '@/lib/finance/tags';
+import type { FinanceTransactionFilters } from '@/lib/finance/transactions/filters';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import type { FinanceSplitAllocation, FinanceNotificationRetryResult } from '@/lib/types';
 import { confirmFinanceNotification, retryFinanceNotification } from '@/lib/finance/notifications/service';
@@ -29,9 +30,10 @@ import {
     getFinanceShareObjectInfo,
     getFinanceShareUploadReservation,
     getFinanceLearningSummary,
+    getScreenshotReviewSuggestions,
     listFinanceShadowRules,
     listFinanceShadowRuleSources,
-    getOwnedActiveFinanceShareBatch,
+    hasFinanceShareCommit,
     getManualFinanceTransactionByIdempotencyKey,
     getOwnedFinanceCategory,
     getOwnedFinanceSource,
@@ -41,6 +43,7 @@ import {
     listFinanceRules,
     listFinanceReviewQueue,
     listFinanceSources,
+    listFinanceSourceBalances,
     listFinanceReviewDuplicateTransactionsByIds,
     listActiveFinanceCategoryReferences,
     listActiveFinanceRules,
@@ -93,6 +96,7 @@ import {
 import { normalizeFinanceTransaction } from '@/lib/finance/core/auth';
 import { financeShadowSourceIds, toFinanceShadowRules } from '@/lib/finance/shadowRules';
 import { FinanceFieldErrors, getFinanceMonthRange, getLocalFinanceMonth, normalizeFinanceDate } from '@/lib/finance/core/values';
+import { applyScreenshotReviewSuggestions } from '@/lib/finance/ocr/reviewSuggestions';
 import { parseFinanceText } from '@/lib/finance/ocr/parser';
 import { FINANCE_V1_CURRENCY } from '@/lib/finance/core/constants';
 import { getFinanceCandidateReference } from '@/lib/finance/core/auth';
@@ -119,8 +123,8 @@ import {
     FinanceReferenceOption,
     FinanceRule,
     FinanceSourceDetail,
+    FinanceSourceBalance,
     FinanceTransaction,
-    FinanceTransactionDirection,
 } from '@/lib/types';
 
 const TRANSACTION_PAGE_SIZE = 500;
@@ -144,6 +148,7 @@ function toFinanceCategoryDetail(value: FinanceCategoryDetail): FinanceCategoryD
 function toFinanceSourceDetail(value: FinanceSourceDetail): FinanceSourceDetail {
     return {
         ...toFinanceReferenceOption(value),
+        balance_tracking_start_date: value.balance_tracking_start_date ?? null,
         filename_aliases: value.filename_aliases || [],
         ocr_aliases: value.ocr_aliases || [],
         is_archived: Boolean(value.is_archived),
@@ -268,6 +273,10 @@ export async function updateFinanceSourceForUser(userId: string, input: FinanceS
     const { data, error } = await updateFinanceSource(userId, input.id, input.updates);
     if (error) {
         if (error.code === '23505') fail('This source name already exists', 409);
+        if (error.code === '40001') fail('Source changed concurrently. Reload and retry.', 409);
+        if (error.code === '23514' && input.updates.balance_tracking_start_date) {
+            fail('Restore the source before enabling balance tracking', 409);
+        }
         throw error;
     }
     if (!data) fail('Source not found', 404);
@@ -446,7 +455,7 @@ export async function getFinanceTransactions(
         date: string | null;
         dateFrom: string | null;
         dateTo: string | null;
-        direction: FinanceTransactionDirection | 'transfer' | null;
+        direction: FinanceTransactionFilters['direction'];
         uncategorised: boolean;
     }
 ) {
@@ -464,7 +473,7 @@ export async function getFinanceTransactionForUser(
     const { data, error } = await findFinanceTransaction(
         userId,
         transactionId,
-        `${FINANCE_TRANSACTION_VIEW_SELECT}, source, status, is_split`
+        `${FINANCE_TRANSACTION_VIEW_SELECT}, source, status, is_split, updated_at`
     );
     if (error) throw error;
     if (!data) fail('Transaction not found', 404);
@@ -623,16 +632,19 @@ export async function getFinanceDashboard(userId: string, requestedMonth: string
     if (selectedDate !== null && (normalizeFinanceDate(selectedDate) !== selectedDate || !selectedDate.startsWith(`${monthRange.month}-`))) {
         fail('Date must be a valid day in the selected month');
     }
-    const [monthRows, recentResult, budgetCycles] = await Promise.all([
+    const [monthRows, recentResult, budgetCycles, balances] = await Promise.all([
         listFinanceDashboardMonthTransactions(userId, monthRange.monthStart, monthRange.nextMonthStart, DASHBOARD_PAGE_SIZE, tags),
         listFinanceDashboardRecentTransactions(userId, monthRange.monthStart, monthRange.nextMonthStart, selectedDate, tags),
         getFinanceDashboardBudgets(userId, monthRange.month),
+        listFinanceSourceBalances(userId),
     ]);
     if (recentResult.error) throw recentResult.error;
+    if (balances.error) throw balances.error;
     const aggregate = aggregateFinanceDashboard(monthRows as FinanceDashboardRow[]);
     return {
         total_expense: aggregate.total_expense,
         budget_cycles: budgetCycles,
+        source_balances: (balances.data ?? []) as FinanceSourceBalance[],
         total_income: aggregate.total_income,
         net_cash_flow: aggregate.net_cash_flow,
         recent_transactions: ((recentResult.data || []) as unknown as FinanceTransaction[]).map((transaction) => (
@@ -826,6 +838,7 @@ export async function resolveFinanceReviewCandidateForUser(
                 : (fieldTemplatesResult.data || []) as unknown as FinanceOcrFieldTemplate[],
             candidate.intake?.receipt_processing ?? candidate.payload.receipt_processing,
         );
+        await applyScreenshotReviewSuggestions(parsed, userId, normalizedText, getScreenshotReviewSuggestions);
         const { error: sourceEvidenceError } = await updateFinanceIntakeSourceEvidence(
             userId,
             candidate.intake_item_id,
@@ -1011,8 +1024,7 @@ export async function commitFinanceShareBatchForUser(
             reservationResult.error.code === 'P0002'
             || reservationResult.error.message?.includes('FINANCE_SHARE_RESERVATION_NOT_FOUND')
         ) {
-            const active = await getOwnedActiveFinanceShareBatch(userId);
-            if (active && active.id === input.batch_id) {
+            if (await hasFinanceShareCommit(userId, input.batch_id, input.reservation_id)) {
                 return { batch_id: input.batch_id, wake_requested: await wakeFinanceShareQueue() };
             }
         }

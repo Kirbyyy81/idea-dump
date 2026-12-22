@@ -41,6 +41,7 @@ export interface FinanceCategoryUpdateInput {
 }
 
 export interface FinanceSourceCreateInput {
+    balance_tracking_start_date: string | null;
     name: string;
     filename_aliases: string[];
     ocr_aliases: string[];
@@ -176,12 +177,20 @@ export function parseFinanceCategoryUpdate(body: Record<string, unknown>): Finan
     return { data: { id, updates, archiveRequested } };
 }
 
+function parseTrackingStartDate(value: unknown): FinanceValidationResult<string | null> {
+    if (value === undefined || value === null) return { data: null };
+    const date = normalizeFinanceDate(value);
+    return date ? { data: date } : { error: 'Choose a valid balance tracking start date' };
+}
+
 export function parseFinanceSourceCreate(body: Record<string, unknown>): FinanceValidationResult<FinanceSourceCreateInput> {
     const name = toRequiredFinanceText(body.name);
     if (!name) return { error: 'Source name is required' };
     if (!isTextWithinLength(name, 120)) {
         return { error: 'Source name must be 120 characters or fewer' };
     }
+    const startDate = parseTrackingStartDate(body.balance_tracking_start_date);
+    if ('error' in startDate) return startDate;
     const preset = getFinanceSourcePreset(name);
     const filenameAliases = body.filename_aliases === undefined
         ? preset.filenameAliases
@@ -191,7 +200,7 @@ export function parseFinanceSourceCreate(body: Record<string, unknown>): Finance
         : normalizeFinanceSourceAliases(body.ocr_aliases);
     if (!filenameAliases) return { error: 'Filename aliases must contain up to 20 non-empty values of 120 characters or fewer' };
     if (!ocrAliases) return { error: 'OCR aliases must contain up to 20 non-empty values of 120 characters or fewer' };
-    return { data: { name, filename_aliases: filenameAliases, ocr_aliases: ocrAliases } };
+    return { data: { name, filename_aliases: filenameAliases, ocr_aliases: ocrAliases, balance_tracking_start_date: startDate.data } };
 }
 
 export function parseFinanceSourceUpdate(body: Record<string, unknown>): FinanceValidationResult<FinanceSourceUpdateInput> {
@@ -210,6 +219,11 @@ export function parseFinanceSourceUpdate(body: Record<string, unknown>): Finance
     if (body.is_archived !== undefined) {
         if (typeof body.is_archived !== 'boolean') return { error: 'Archived state must be true or false' };
         updates.is_archived = body.is_archived;
+    }
+    if (body.balance_tracking_start_date !== undefined) {
+        const startDate = parseTrackingStartDate(body.balance_tracking_start_date);
+        if ('error' in startDate) return startDate;
+        updates.balance_tracking_start_date = startDate.data;
     }
     if (body.filename_aliases !== undefined) {
         const aliases = normalizeFinanceSourceAliases(body.filename_aliases);

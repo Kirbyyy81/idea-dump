@@ -103,7 +103,8 @@ export function FinanceShareTargetProvider({ children }: PropsWithChildren) {
 
     const value = useMemo<FinanceShareTargetContextValue>(() => ({
         files,
-        clearFiles: () => setFiles([]),
+        // A newer Android share may have arrived during the signed upload.
+        clearFiles: () => setFiles(current => current === files ? [] : current),
         removeFile: (id) => setFiles((current) => current.filter((entry) => entry.id !== id)),
     }), [files]);
 

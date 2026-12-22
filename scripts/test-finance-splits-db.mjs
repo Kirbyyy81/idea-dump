@@ -40,6 +40,7 @@ try {
 
     await db.exec('set role authenticated');
     await assert.rejects(snapshot(), /permission denied/);
+    await assert.rejects(sql('select * from public.finance_source_balances($1)', [owner]), /permission denied/);
     await assert.rejects(sql('select * from public.finance_ledger_entries'), /permission denied/);
     await db.exec('reset role; set role service_role');
     const original = await snapshot();
@@ -64,6 +65,51 @@ try {
     const split = await snapshot();
     assert.equal(split.parts.length, 2);
     assert.deepEqual(split.payment, original.payment);
+
+    // Compare the original MYR charge with the filtered ledger allocations.
+    await db.exec('begin');
+    const balance = () => value('select balance as value from public.finance_source_balances($1) where source_id=$2', [owner, bank]);
+    const saved = (source, offset = 0) => value(`select balance::text as value from finance_private.source_balances
+        where user_id=$1 and source_id=$2 and effective_on <= $3::date + $4::int order by effective_on desc limit 1`,
+        [owner, source, day, offset]);
+    await sql('update public.dim_finance_sources set balance_tracking_start_date=$1 where id=$2', [day, bank]);
+    assert.equal(await balance(), '-34.32');
+    assert.equal(await balance(), await value(`select sum(case direction when 'income' then amount else -amount end)::text as value
+        from public.finance_ledger_entries where user_id=$1 and source_id=$2 and transaction_date=$3 and status='confirmed'`, [owner, bank, day]));
+    await sql(`insert into public.finance_transactions(user_id,source_id,direction,amount,transaction_date,status)
+        values ($1,$2,'expense',500,$3::date-1,'confirmed'), ($1,$2,'expense',1,$3::date+1,'confirmed'),
+               ($1,$2,'income',10,$3,'review')`, [owner, bank, day]);
+    assert.equal(await balance(), '-34.32');
+    const deposit = await value("insert into public.finance_transactions(user_id,source_id,direction,amount,transaction_date) values($1,$2,'income',35.20,$3) returning id as value", [owner, bank, day]);
+    assert.equal(await balance(), '0.88');
+    await sql('update public.finance_transactions set amount=34.32 where id=$1', [deposit]);
+    assert.equal(await balance(), '0.00');
+    await sql('delete from public.finance_transactions where id=$1', [deposit]);
+    assert.equal(await balance(), '-34.32');
+    assert.equal(await saved(bank, 1), '-35.32', 'tomorrow already has its own total');
+    await sql("update public.finance_transactions set status='confirmed' where user_id=$1 and status='review'", [owner]);
+    assert.equal(await saved(bank), '-24.32', 'confirmation adds income immediately');
+    assert.equal(await saved(bank, 1), '-25.32');
+    await sql('update public.dim_finance_sources set balance_tracking_start_date=$1 where id=$2', [day, wallet]);
+    await sql("update public.finance_transactions set source_id=$1, direction='expense' where user_id=$2 and amount=10", [wallet, owner]);
+    assert.equal(await saved(bank), '-34.32', 'moving a payment reverses the previous contribution');
+    assert.equal(await saved(wallet), '24.32');
+    await sql('update public.finance_transactions set transaction_date=$1::date-1 where user_id=$2 and amount=10', [day, owner]);
+    assert.equal(await saved(wallet), '34.32', 'moving before the start no longer counts');
+    await sql('update public.dim_finance_sources set balance_tracking_start_date=$1::date-1 where id=$2', [day, wallet]);
+    assert.equal(await saved(wallet), '24.32', 'changing the start rebuilds existing transactions');
+    await sql('update public.dim_finance_sources set balance_tracking_start_date=null where id=$1', [wallet]);
+    assert.equal(await saved(wallet), undefined);
+    await sql('update public.dim_finance_sources set balance_tracking_start_date=$1::date+1 where id=$2', [day, bank]);
+    assert.equal(await balance(), '0.00');
+    assert.equal(await saved(bank, 1), '-1.00');
+    await sql('select public.finance_set_source_archived($1,$2,true)', [owner, bank]);
+    assert.equal(await saved(bank, 1), undefined);
+    assert.equal(await balance(), undefined);
+    await sql('select public.finance_set_source_archived($1,$2,false)', [owner, bank]);
+    assert.equal(await balance(), undefined);
+    assert.deepEqual(await snapshot(), split);
+    await db.exec('rollback');
     await assert.rejects(write(original.version, [part('20'), part('14.32')]), /Payment changed/);
     await assert.rejects(sql('update public.finance_transactions set amount=1 where id=$1', [expense]), /Remove the split/);
     await assert.rejects(sql('select public.finance_delete_transaction($1,$2)', [owner, expense]), /Remove the split/);

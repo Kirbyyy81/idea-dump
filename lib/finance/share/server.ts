@@ -1,5 +1,4 @@
 import { stripTrailingSlashes } from '@/shared/url';
-import { getOwnedActiveFinanceShareBatch as getOwnedActiveFinanceShareBatchFromRepository } from '@/lib/finance/core/repository';
 import type {
     FinanceShareBatch,
     FinanceShareBatchItemStatus,
@@ -39,14 +38,8 @@ export function financeShareRpcError(
     fallback: string
 ) {
     const message = error.message || '';
-    if (
-        message.includes('FINANCE_SHARE_ACTIVE_BATCH_EXISTS')
-        || message.includes('FINANCE_SHARE_UPLOAD_IN_PROGRESS')
-    ) {
-        return {
-            status: 409,
-            message: 'The previous shared batch could not be replaced. Please try sharing again.',
-        };
+    if (message.includes('FINANCE_SHARE_ALREADY_COMMITTED')) {
+        return { status: 409, message: 'These images have already been queued.' };
     }
     if (
         message.includes('FINANCE_SHARE_RESERVATION_EXPIRED')
@@ -143,11 +136,9 @@ export async function wakeFinanceShareQueue() {
     }
 }
 
-export async function getOwnedActiveFinanceShareBatch(userId: string) {
-    return getOwnedActiveFinanceShareBatchFromRepository(userId);
-}
-
 const financeShareBatchStatuses = new Set<FinanceShareBatchStatus>([
+    'WAITING',
+    'COMPLETED',
     'QUEUED',
     'PROCESSING',
     'CLEANING_UP',

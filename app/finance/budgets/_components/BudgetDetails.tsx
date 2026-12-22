@@ -1,8 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { financeLedgerReturnHref, financeTransactionEditorHref } from '@/lib/finance/transactions/filters';
+import { budgetTransactionsQuery } from '@/lib/finance/budgets/ledger';
 import { FinanceTransactionRow } from '../../_components/FinanceTransactionRow';
-import { Archive, ChevronDown, History, Pencil, Trash2 } from 'lucide-react';
+import { Archive, ArrowRight, ChevronDown, History, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/atoms/Button';
 import { ActionMenu } from '@/components/molecules/ActionMenu';
 import { FormDialog } from '@/components/molecules/FormDialog';
@@ -27,6 +30,7 @@ export function BudgetDetails({ detail, onEdit, onArchive, onRestore, onDelete, 
     const [showHistory, setShowHistory] = useState(false);
     const { budget, history, transactions } = detail;
     const configuration = budget.configuration;
+    const ledgerQuery = budget.state === 'active' ? budgetTransactionsQuery(budget) : '';
     const labels = (items: typeof configuration.sources) => items.map((item) => `${item.name}${item.id === null ? ' (deleted)' : item.is_archived ? ' (archived)' : ''}`);
     const sources = labels(configuration.sources);
     const categories = [...labels(configuration.categories), ...(configuration.include_uncategorised ? ['Uncategorised'] : [])];
@@ -63,24 +67,29 @@ export function BudgetDetails({ detail, onEdit, onArchive, onRestore, onDelete, 
                 </tr>}
             </tbody>
         </table>
-        {budget.state === 'active' && <details key={budget.id} className="group mt-6">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-md px-3 py-2 font-semibold outline-none hover:bg-bg-hover focus-visible:ring-2 focus-visible:ring-accent-rose [&::-webkit-details-marker]:hidden">
-                <h3 className="min-w-0 break-words">Transactions</h3><ChevronDown size={18} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
-            </summary>
-            <ul className="mt-2 divide-y divide-border-default">{transactions.data.map((item) => <li key={item.id}>
-                <FinanceTransactionRow
-                    density="compact"
-                    href={`/finance/transactions/edit?id=${encodeURIComponent(item.split_payment_id ?? item.id)}`}
-                    merchant={item.merchant}
-                    sourceName={item.source_name}
-                    categoryName={item.category_name}
-                    date={item.transaction_date}
-                    direction={item.direction}
-                    formattedAmount={formatBudgetMoney(item.amount)}
-                /></li>)}</ul>
-            {transactions.data.length === 0 && <p className="mt-3 text-sm text-text-muted">{configuration.cycle_type === 'one_time' ? 'No matching transactions.' : 'No matching transactions this cycle.'}</p>}
-            <BudgetPagination page={transactions} onPage={onTransactionsPage} label="Transactions" disabled={busy} />
-        </details>}
+        {budget.state === 'active' && <div className="relative mt-6 [container-type:inline-size]">
+            <Link href={financeLedgerReturnHref(ledgerQuery)} className="btn-ghost gap-1 px-2 [@container_(min-width:250px)]:absolute [@container_(min-width:250px)]:right-0 [@container_(min-width:250px)]:top-0" aria-label="View all transactions">
+                View all <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+            <details key={budget.id} className="group">
+                <summary className="flex min-h-11 [@container_(min-width:250px)]:mr-24 cursor-pointer list-none items-center justify-between gap-3 rounded-md px-3 py-2 font-semibold outline-none hover:bg-bg-hover focus-visible:ring-2 focus-visible:ring-accent-rose [&::-webkit-details-marker]:hidden">
+                    <h3 className="min-w-0 break-words">Transactions</h3><ChevronDown size={18} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <ul className="mt-2 divide-y divide-border-default">{transactions.data.map((item) => <li key={item.id}>
+                    <FinanceTransactionRow
+                        density="compact"
+                        href={financeTransactionEditorHref(item.split_payment_id ?? item.id, ledgerQuery)}
+                        merchant={item.merchant}
+                        sourceName={item.source_name}
+                        categoryName={item.category_name}
+                        date={item.transaction_date}
+                        direction={item.direction}
+                        formattedAmount={formatBudgetMoney(item.amount)}
+                    /></li>)}</ul>
+                {transactions.data.length === 0 && <p className="mt-3 text-sm text-text-muted">{configuration.cycle_type === 'one_time' ? 'No matching transactions.' : 'No matching transactions this cycle.'}</p>}
+                <BudgetPagination page={transactions} onPage={onTransactionsPage} label="Transactions" disabled={busy} />
+            </details>
+        </div>}
         {showHistory && <FormDialog title="Cycle history" onClose={() => setShowHistory(false)} busy={busy}>
             {loadError && <p role="alert" className="mb-3 text-sm text-error">{loadError}</p>}
             {history.data.length === 0 && <p className="mt-3 text-sm text-text-muted">Completed cycles will appear here.</p>}

@@ -204,6 +204,19 @@ export function FoodDoodleIcon(props: DoodleIconProps) {
     );
 }
 
+export function SportsDoodleIcon(props: DoodleIconProps) {
+    return (
+        <DoodleIcon {...props}>
+            <g transform="rotate(45 12 12)">
+                <path d="M12 .3C8.8.3 6.7 3.2 6.7 6.7c0 3.9 2.5 7.1 5.3 7.1s5.3-3.3 5.3-7.1C17.3 3.1 15.1.3 12 .3Z" />
+                <path strokeWidth={1.2} d="M10.2.9v12.2M13.8.9v12.2M7 4.9h10M7.1 9h9.8" />
+                <path d="M12 13.8v6" />
+                <path strokeWidth={3.3} d="M12 19.6v4.6" />
+            </g>
+        </DoodleIcon>
+    );
+}
+
 export function TransportDoodleIcon(props: DoodleIconProps) {
     return (
         <DoodleIcon {...props}>

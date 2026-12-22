@@ -29,8 +29,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import app.ideadump.companion.core.CompanionSettings
+import app.ideadump.companion.finance.FinanceAppLinks
 import app.ideadump.companion.finance.FinanceHttpFailure
+import app.ideadump.companion.finance.InstalledFinanceApp
+import app.ideadump.companion.finance.installedFinanceApps
 import app.ideadump.companion.lyrics.LyricsMediaService
 import app.ideadump.companion.lyrics.SpotifyTrack
 import app.ideadump.companion.ui.CompanionTheme
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
         var discard by remember { mutableStateOf(false) }
         var importTrack by remember { mutableStateOf<SpotifyTrack?>(null) }
         var importCandidate by remember { mutableStateOf<Pair<SpotifyTrack,String>?>(null) }
+        var installedApps by remember { mutableStateOf(emptyList<InstalledFinanceApp>()) }
         fun action(work: suspend () -> Unit) {
             scope.launch {
                 busy=true;error=null
@@ -99,14 +102,19 @@ class MainActivity : ComponentActivity() {
             lifecycle.addObserver(observer)
             onDispose { lifecycle.removeObserver(observer) }
         }
-        LaunchedEffect(finance.connected) {
-            if(finance.connected) runCatching { app.finance.refreshSources() }
+        LaunchedEffect(tab, finance.connected, finance.userId) {
+            if (tab == 2 && finance.connected) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                installedApps = withContext(Dispatchers.IO) { installedFinanceApps(this@MainActivity) }
+                try { app.finance.refreshSources() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { error = "Could not refresh Finance sources. Try Refresh sources." }
+            }
         }
         LaunchedEffect(finance.pairingCode) {
             if(finance.pairingCode!=null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while(isActive && app.finance.state.value.pairingCode!=null) {
                     try {
-                        if(app.finance.finishPairing()) { app.finance.refreshSources();break }
+                        if(app.finance.finishPairing()) break
                     } catch(failure: FinanceHttpFailure) {
                         if(failure.status==410) { app.finance.cancelPairing();error="Pairing code expired. Start again.";break }
                     } catch(cancelled: CancellationException) { throw cancelled }
@@ -147,7 +155,7 @@ class MainActivity : ComponentActivity() {
                     0 -> {
                         Section("Android access") {
                             Text(if(hasAccess) "Notification access allowed" else "Notification access required")
-                            Text("Lyrics reads Spotify playback. Finance reads only the bank apps you enable.",style=MaterialTheme.typography.bodyMedium)
+                            Text("Lyrics reads Spotify playback. Finance reads only the apps you link.",style=MaterialTheme.typography.bodyMedium)
                             OutlinedButton(onClick={ startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text("Manage notification access") }
                         }
                         Section("Spotify lyrics") {
@@ -208,28 +216,14 @@ class MainActivity : ComponentActivity() {
                             if(finance.connected) TextButton(enabled=!busy,onClick={ action { app.finance.disconnect() } }) { Text("Disconnect") }
                         }
                         Section("Apps and sources") {
-                            Text("Choose a source to enable capture for that app. UOB is waiting for a notification sample.",style=MaterialTheme.typography.bodyMedium)
-                            for((pkg,name) in CompanionSettings.packages) {
-                                var expanded by remember(pkg) { mutableStateOf(false) }
-                                val selected=config.mappings[pkg]
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                                    Text(name,Modifier.weight(1f).padding(top=12.dp),style=MaterialTheme.typography.titleMedium)
-                                    Switch(modifier=Modifier.semantics { contentDescription="$name notification capture" },checked=selected!=null,enabled=pkg!=CompanionSettings.UOB && finance.connected && !busy,
-                                        onCheckedChange={ enabled -> if(enabled) expanded=true else action { app.settings.mapSource(pkg,null) } })
-                                }
-                                if(pkg==CompanionSettings.UOB) Text("Awaiting notification sample",style=MaterialTheme.typography.bodySmall)
-                                else Box {
-                                    OutlinedButton(enabled=finance.connected && !busy,onClick={ expanded=true }) {
-                                        Text(finance.sources.find { it.id==selected }?.name ?: if(selected==null) "Choose source" else "Source unavailable")
-                                    }
-                                    DropdownMenu(expanded=expanded,onDismissRequest={ expanded=false }) {
-                                        DropdownMenuItem(text={ Text("Capture off") },onClick={ expanded=false;action { app.settings.mapSource(pkg,null) } })
-                                        finance.sources.forEach { source -> DropdownMenuItem(text={ Text(source.name) },
-                                            onClick={ expanded=false;action { app.settings.mapSource(pkg,source.id) } }) }
-                                        if(finance.sources.isEmpty()) DropdownMenuItem(text={ Text("No sources. Add one in IdeaDump.") },onClick={ expanded=false;open(BuildConfig.IDEADUMP_ORIGIN+"/finance/settings?section=sources") })
-                                    }
-                                }
-                            }
+                            FinanceAppLinks(
+                                installedApps = installedApps,
+                                mappings = config.mappings,
+                                sources = finance.sources,
+                                enabled = finance.connected && !busy,
+                                onLink = { pkg, source -> action { app.settings.mapSource(pkg, source) } },
+                                onAddSource = { open(BuildConfig.IDEADUMP_ORIGIN + "/finance/settings?section=sources") },
+                            )
                             TextButton(enabled=finance.connected && !busy,onClick={ action { app.finance.refreshSources() } }) { Text("Refresh sources") }
                             ToggleRow("Capture notifications",config.financeEnabled,!busy) { action { app.finance.setEnabled(it) } }
                         }

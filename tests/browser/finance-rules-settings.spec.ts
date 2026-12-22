@@ -27,12 +27,13 @@ test.beforeEach(async ({ page }) => {
 test('starts collapsed and supports keyboard navigation through one section at a time', async ({ page }) => {
     await page.route('**/api/finance/rules', route => route.fulfill({ json: { data: [], learning: { availability: 'never_run' } } }));
     await page.goto('/finance/settings?section=rules');
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['New rule', 'Notification patterns', 'Learned categories', 'Learning']);
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['New rule', 'Notification patterns', 'Learned categories', 'Payee mappings', 'Learning']);
     const newRule = page.getByRole('button', { name: 'New rule', exact: true });
     const notifications = page.getByRole('button', { name: 'Notification patterns', exact: true });
     const learned = page.getByRole('button', { name: 'Learned categories', exact: true });
+    const mappings = page.getByRole('button', { name: 'Payee mappings', exact: true });
     const learning = page.getByRole('button', { name: 'Learning', exact: true });
-    for (const section of [newRule, notifications, learned, learning]) {
+    for (const section of [newRule, notifications, learned, mappings, learning]) {
         await expect(section).toHaveAttribute('aria-expanded', 'false');
         const panelId = await section.getAttribute('aria-controls');
         await expect(page.locator(`[id="${panelId}"]`)).toBeHidden();

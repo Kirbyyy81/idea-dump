@@ -4,7 +4,8 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { FinanceSplitFields, persistSplitDraft, splitDraft, splitDraftBalances } from '@/app/finance/_components/FinanceSplitFields';
 import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { financeLedgerQuery, financeLedgerReturnHref } from '@/lib/finance/transactions/filters';
 import { Button } from '@/components/atoms/Button';
 import { Card } from '@/components/atoms/Card';
 import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
@@ -18,7 +19,6 @@ import { formatCurrency } from '@/lib/utils';
 import type { FinanceTransactionSplit } from '@/lib/types';
 import { formatFinanceLedgerDate } from '../../_components/transactionLedger';
 
-const ledger = '/finance/transactions';
 const splitApi = '/api/finance/transactions/split';
 
 export function FinanceSplitEditor({ initialSplit, loadError }: {
@@ -32,6 +32,8 @@ export function FinanceSplitEditor({ initialSplit, loadError }: {
     const [stale, setStale] = useState(false);
     const [confirmRemove, setConfirmRemove] = useState(false);
     const router = useRouter();
+    const ledgerQuery = financeLedgerQuery(useSearchParams());
+    const ledger = financeLedgerReturnHref(ledgerQuery);
     const { showSuccessToast } = useAlert();
     const { status, error: referenceError, refresh, upsertCategory } = useFinanceReferenceData();
     const payment = split?.payment;

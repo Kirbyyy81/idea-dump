@@ -27,6 +27,14 @@ The module provides:
 
 The current product is not a bank integration, bookkeeping system, or multi-currency accounting platform. Finance v1 supports MYR only.
 
+## Source balances
+
+The web changes require `20261221161355_finance_source_balances.sql`, applied to the connected IdeaDump project. Existing sources start with tracking off. In Finance → Settings → Sources, enable **Track balance** and choose the first day to count. A source starts at RM 0. The dashboard shows the change since that day, which can differ from the bank balance. Turning tracking off or archiving clears the start date and preserves payments. Restoring leaves tracking off.
+
+The source API accepts a nullable ISO `balance_tracking_start_date`. An omitted field preserves the existing date on update. Enabling tracking or changing the date initializes `finance_private.source_balances` from confirmed MYR payments. The existing per-user ledger lock serializes payment writes with tracking changes. A database trigger updates the stored balance as part of the write, reversing the old contribution on edits and deletions. Each source counts its own side of a transfer and the original charge for a split.
+
+The dashboard calls `finance_source_balances` to read the latest saved amount effective today in Kuala Lumpur for each tracked source, independently of the selected month and day. The read never scans transactions for balances. A future payment creates a dated total and earlier corrections also update later totals. These are running totals for current and scheduled payments, not historical statements. **View transactions** opens the same inclusive range in the ledger, where split allocations appear individually. Future starts show RM 0 with the button disabled until the first day.
+
 ## Personal budgets
 
 `/finance/budgets` supports weekly, monthly, custom 1-to-365-day, and one-time MYR budgets. The Finance sidebar links to it. The server-rendered dashboard passes the selected reporting month to `finance_budget_dashboard` and returns `budget_cycles` entries (`budget_id`, saved `name`, `cycle`). In the current Kuala Lumpur month it ranks active budgets by over budget, limit reached, needs attention, on track, then exact usage, and returns at most three recurring budgets. All active one-time budgets are appended in every reporting month, including past and future months, until archived. Previous months show a separate card for every frozen cycle ending in that month, including archived budgets and partial cycles. The inclusive final day determines the month for cycles spanning two months; totals always cover the whole cycle. Saved names, limits and totals come from each immutable cycle, never current settings or recalculated transactions. Historical cards are static summaries; current cards link to the budget details. Empty and future months do not fall back to current recurring budgets. No dashboard HTTP endpoint is reintroduced.
@@ -68,6 +76,8 @@ Stored IANA time zones determine local today. Pace counts completed calendar day
 Budget details present schedule and applied filter selections in a two-column table. Unrestricted dimensions are omitted; selected sources/categories/tags share one Filters row with the same parenthesized rule shown in the editor. Budget progress omits visible status badges across list cards, details and the dashboard, retaining accessible status text. Dates use readable inclusive ranges, such as 14 to 20 Sept 2026, and the progress section omits the configured budget amount. Current transactions use a keyboard-accessible disclosure that starts collapsed for each selected budget. The shared `ActionMenu` exposes Edit, Archive and Cycle history; frozen history opens in `FormDialog` as simple cycle cards with dates, status, net spending, limit and remaining or over amount. It retains independent pagination and shows read errors inside the dialog. Restore remains available for archived budgets. Successful saves and archival use the shared dismissible `Toast`, which expires after five seconds and pauses while hovered or focused. Progress uses one track: above 100 percent, a darker excess fill overlaps the full base from the left, with width capped at 100 percent. At 196.4 percent usage, the overlay covers 96.4 percent of the track. Both fills retain their animation and reduced-motion handling. The pace marker stays above the fills, without a separate elapsed-days sentence. Displayed usage and accessible meter values remain uncapped.
 
 The authorized server page collects all budget summaries across states using the existing `state=all` list contract in batches of at most 100. The client filters Active, Scheduled and Archived locally and paginates each section at 20 items without network requests. It loads no detail by default; selecting a budget displays a skeleton matching its detail panel while requesting only its detail endpoint, while an explicit budget URL remains supported on the server. Loading announcements remain available to screen readers, and skeleton animation respects reduced motion. History and transaction pagination also request only details, keeping the existing panel and history dialog mounted. Switching sections cancels pending details and ignores late responses. Summaries remain in component memory until page navigation, an explicit Refresh budgets action, or a successful mutation refreshes the list. Failed refreshes retain the last loaded summaries with a retryable error. Opening details reconciles the selected budget and updates its summary; all server reads retain authorization and database reconciliation.
+
+Choose **View all** beside **Transactions** in an active budget to open its matches in the full ledger, even when the preview is collapsed. Editing an entry from the preview also returns to that filtered ledger. Recurring budgets pass the current cycle through its inclusive last day. One-time budgets leave the period at All time. The Non-transfers type keeps both income and expenses and omits linked transfers. Simple filters populate the normal ledger controls. For combinations those controls cannot express, a removable budget filter loads the signed-in owner’s saved rules and applies them to the full set of ledger entries, including split allocations.
 
 One-time budgets count every matching confirmed transaction, including existing and future-dated ledger entries, without a date window or renewal. They use the same expense-minus-income calculation as recurring budgets. Status uses the spending limit and 80-percent threshold without elapsed-day pace. Archiving freezes the cumulative snapshot and removes the dashboard card. Restoring resumes all matching ledger entries without resetting the window, while retaining the earlier archived snapshot. Changing between recurring and one-time schedules freezes the prior cycle before applying new settings.
 
@@ -512,7 +522,7 @@ Deletion calls the tenant-scoped `finance_delete_transaction` RPC. Concurrent le
 
 ### In-app screenshot upload
 
-The Finance Screenshot picker accepts one or multiple images. A single image keeps the immediate direct upload flow: the browser sends one multipart `screenshot` file to Render with the current Supabase access token. Selecting two or more images opens the batch review and uses the durable signed-upload queue described below, with one independent OCR item and transaction outcome per image. This in-app selection avoids the Android share target when Chrome cannot pass Gallery images to the installed PWA.
+The Finance Screenshot picker accepts one or multiple images. A single image goes directly to Render when the account is idle. If the account is busy, the picker adds it to the back of the same queue as Android shares. Selecting two or more images opens the batch review and uses the durable signed-upload queue described below, with one independent OCR item and transaction outcome per image. This in-app selection avoids the Android share target when Chrome cannot pass Gallery images to the installed PWA.
 
 ```mermaid
 sequenceDiagram
@@ -738,6 +748,16 @@ Notification intake and Retry load stored starter and owner-specific extraction 
 
 Rules settings includes source-scoped notification patterns in a table with matching formats, extracted field placeholders, direction, evidence status, and enable/disable controls visible without expanding rows. The table scrolls horizontally on narrow screens. Review identifies learned fields and conflicts. The server-only confirmation wrapper commits learning atomically, preserves raw-text deletion, and excludes replay, failure, rejection, and duplicate linking. Editing or deleting the supporting transaction invalidates the affected pattern. See [notification learning and rollout](ANDROID_COMPANION.md#notification-extraction-learning).
 
+### Screenshot suggestions from manual corrections
+
+On upload, Android share and Retry, Finance looks for corrections from the same account, detected source and receipt format. Three distinct corrected screenshots per field can prefill the merchant or direction in Review. The merchant must appear on its own line below the same unique label. The original merchant and direction predictions and the amount sign must also match. An ambiguous merchant prevents both suggestions. Conflicting directions suppress direction alone.
+
+Suggestions use current confirmed transactions and the parser learning cutoff. Deleting evidence, changing it or archiving the source affects the next lookup. Payees, transfers, splits, manual rules and conflicting receipt evidence are excluded. Switching sources in Review clears unchanged suggestions. Accepting them unchanged adds no teaching evidence.
+
+Duplicate assessment sees the suggested values. Existing category memory can still supply a category. Screenshots with suggestions always require manual confirmation. The daily template job and its promotion requirements are unchanged.
+
+Apply `20261219145554_finance_source_screenshot_learning.sql` before deploying the web app and OCR worker. The new service-only lookup reads eligible corrections immediately. No backfill or scheduled run is needed. Older databases leave screenshot parsing unchanged.
+
 ### Parser learning and retired legacy rules
 
 The daily learning job continues to refresh algorithm 2 and 3 parser templates. Templates retain the existing source/receipt-format scopes, upload cutoff, shadow evidence, contradiction handling, and explicit promotion requirements. Algorithm 3 transforms consume recorded parser baselines; new baselines are captured after standard parsing and manual rules.
@@ -748,13 +768,13 @@ Rules settings omits the Rule library, including its retired legacy entries. Lea
 
 ### Shared category memory
 
-The forward migration `20261016072348_finance_category_memory.sql` introduces category classification separately from extraction templates and the retired learner. `finance_category_memories` stores a user's merchant/payee identity, expense/income direction, activation state, revision and optional explicit category override. `finance_category_evidence` stores one deliberate category choice per supporting transaction. Confirmation and ledger-edit RPCs teach only when the human changes the category. Automatic confirmation, accepting an unchanged suggestion, unrelated edits and replay never add teaching evidence. Changing a supporting transaction's identity/direction/category removes its old support; deletion cascades to its evidence.
+Category learning applies to merchants only. One deliberate category change in Review or a ledger edit can categorize the same merchant and direction across sources, screenshots and notifications. Matching uses NFKC, lowercasing and collapsed whitespace while preserving punctuation and word boundaries. Automatic confirmation, accepting an unchanged suggestion and unrelated edits add no evidence. Conflicting choices suspend assignment until the owner selects an override or removes the conflicting evidence. Disabled memories remain disabled.
 
-One correction can categorize an exact future identity across sources and intake types. Merchant matching uses NFKC, lowercasing and collapsed whitespace while preserving punctuation and word boundaries. Saved payees use their owned ID, so renaming a saved payee preserves its memory. Merchants and payees never share the same identity namespace. Different confirmed categories suspend automatic assignment until the owner selects an explicit category override or removes the conflicting support. Disabled memories remain disabled after new corrections. Archived categories cannot be applied.
+In **Finance Settings → Rules → Payee mappings**, select a saved payee and choose expense and income categories independently. Changes save immediately. Select **No mapping** to clear a choice. Mappings use the owner's saved payee ID, so they survive renames. Confirming or editing a payment never teaches a payee category. Existing active explicit payee overrides continue to apply. Historical payee evidence stays stored and has no effect on assignment or the Learned categories list.
 
-The candidate classification trigger runs after notification/screenshot extraction and manual rules. Precedence is an existing manual category, an active unambiguous category memory, then Food for expense payee notifications only. Food is created on first use if absent; archived Food is not restored automatically. Conflicted or disabled memories prevent the fallback from concealing the owner's learning choice. Missing evidence permits the normal fallback again. Existing saved transactions are never recategorized in bulk; pending items apply current memory through explicit Retry.
+Existing manual rule categories take precedence. Payee transactions then use an active manual mapping. Without a mapping, only expense notifications default to Food. Finance creates Food on first use if absent and respects archived categories. Payees never inherit same-name merchant learning. Confirmed transactions stay unchanged. Use Retry on pending items to apply current settings.
 
-Finance Settings, Rules includes Learned categories with override, pause/resume and confirmed forget controls through the server-only `/api/finance/category-memories` endpoint. Review shows learned/default assignment provenance. All new tables enable RLS and revoke browser-role access, with ownership enforced through the existing server/RPC boundary.
+Apply `20261219145610_finance_merchant_only_category_learning.sql` before deploying the updated web app. The server-only `/api/finance/payee-categories` endpoint lists active saved payees and sets or clears individual mappings under the Finance ledger lock. The `/api/finance/category-memories` endpoint manages merchant learning only. Automatic confirmation rechecks the current assignment and revision.
 
 Run `npm run test:finance-categories:db` for the disposable PostgreSQL migration/integration suite. It is also part of `npm test` and requires no project credentials. It verifies cross-intake learning, conflict handling, saved-payee rename, manual precedence, edit/delete invalidation, default Food, automatic confirmation, stale/archived categories, tenant isolation and the existing notification/duplicate-link SQL regressions. Run `npx playwright test tests/browser/finance-category-memories.spec.ts tests/browser/finance-screenshot.spec.ts tests/browser/finance-notification-patterns.spec.ts tests/browser/finance-duplicate-link.spec.ts` for desktop/mobile interaction coverage. Hosted Cron/queue execution is represented by test metadata, and separate native PostgreSQL connections are required for concurrency acceptance.
 
@@ -807,13 +827,16 @@ sequenceDiagram
     API-->>UI: Signed upload tokens
     UI->>Storage: Upload validated images
     UI->>API: Commit verified batch
-    API->>Queue: Enqueue one item per image
+    API->>API: Assign the next position for this account
+    opt First unfinished batch and no direct upload
+        API->>Queue: Enqueue one item per image
+    end
     API->>OCR: Best-effort wake request
     API-->>UI: 202 safe_to_close
     OCR->>Queue: Claim after OCR slot is available
     OCR->>Storage: Download authoritative private object
     OCR->>OCR: Validate and process
-    OCR->>Queue: Commit terminal result
+    OCR->>Queue: Save the outcome and dispatch the next batch after the final image
     OCR->>Storage: Delete and verify temporary objects
 ```
 
@@ -842,13 +865,17 @@ Share failures show a fixed support code without exposing filenames or shared te
 - Preparing a batch reserves tenant-owned private Storage paths and signed upload tokens.
 - Committing verifies uploaded objects before creating durable queue work.
 - Commit returns HTTP 202 with `safe_to_close: true`. The user may leave after this response.
-- One active batch is exposed to the user at a time. A newer accepted batch replaces earlier active transient batch state according to the database contract.
+- Each account processes batches in verified commit order. Preparing another upload leaves all earlier reservations and batches intact. Only the first unfinished batch sends messages to PGMQ. An abandoned reservation never delays the queue.
+- The picker stays available while OCR runs. Each batch shows progress and counts of added transactions, items awaiting review, duplicates and failures. Reopening Add restores the list. The last outcome clears all progress, even when items still need review.
+- Direct OCR and batch commits use the same account lock. A direct upload that finds existing work returns `409 finance_queue_active` before starting OCR. Only that response authorizes the browser to send the same selection to the queue automatically. A failed commit response can be retried with its original reservation and batch IDs.
 - Each queue item has a processing lease and fenced attempt ID.
 - A recoverable first failure can retry immediately. The maximum is two attempts.
 - Exact image duplicates skip OCR.
 - Terminal item states are auto-confirmed, review required, duplicate, or failed.
 - When all items are terminal, Render deletes and verifies the temporary Storage objects before removing transient batch state.
 - Failed cleanup remains recoverable on a later queue wake.
+
+Apply `20261219145624_finance_screenshot_fifo.sql` before deploying the OCR service and then the web application. The migration adopts any existing active batch without sending its messages again. The new `finance-share-lease-recovery` job runs every two minutes. It releases abandoned direct uploads after ten minutes and removes commit receipts two hours after completion once their summaries have cleared. Receipts contain identifiers and timing information. Temporary images follow the existing cleanup schedule.
 
 The share wake request is an optimization. Durable queue and database state remain authoritative if the wake call fails or the Render service restarts.
 
@@ -933,6 +960,7 @@ The `finance_private` schema owns share upload reservations, reservation items, 
 - The browser receives the minimal `FinanceDashboardSummary` in the React Server Component payload, without a follow-up dashboard API request.
 - The transaction ledger and review queue receive their existing browser-safe view contracts through the React Server Component payload, without follow-up GET requests.
 - Month changes update the URL and request a fresh server-rendered payload. The selected month defaults to the current month in `Asia/Kuala_Lumpur`.
+- Edit and Split links carry the active ledger filters. Back, Cancel and successful saves return to that filtered ledger. The search box matches rows locally and keeps the text in the URL using `search` so it survives navigation.
 - Transaction filter changes request a fresh server-rendered payload. Mutation endpoints remain client-called so edits, deletes, confirmations, retries, and rejections stay interactive.
 - Recharts and dashboard navigation remain client-side for responsive sizing, keyboard interaction, and filtered transaction links.
 - Clicking a category in the dashboard chart or list opens the transaction ledger with that category (or Uncategorised) and inclusive first/last-day filters for the displayed month. A selected dashboard day does not narrow category navigation to that day; historical months and leap-year boundaries use their own full calendar month.
@@ -953,7 +981,7 @@ All Finance API handlers are dynamic and return JSON.
 | `/api/finance/rules` | GET, POST, PUT, DELETE | Rule library management. GET also returns an empty suggestions array and the safe learning summary so Settings needs one read. |
 | `/api/finance/share-batches/prepare` | POST | Reserve a batch and return signed upload details. |
 | `/api/finance/share-batches/commit` | POST | Verify uploads, queue them, and return 202. |
-| `/api/finance/share-batches/active` | GET | Return the verified user's current active transient batch. |
+| `/api/finance/share-batches/active` | GET | Return the ordered `batches` list and the first unfinished batch in `data` for older clients. |
 | `/api/finance/upload` | POST | Retired. Returns 410 because direct OCR is handled by Render. |
 
 ### Browser payload policy
@@ -1215,9 +1243,13 @@ Manual notification confirmation saves reusable definitions directly into `finan
 
 Transactions retain one category and may have up to 50 optional tags. Use categories for spending types and tags for trips/events. Finance settings includes a Tags library with create, rename, archive and restore actions. Names are trimmed, limited to 120 characters and unique per owner without case sensitivity. Archived tags retain historical assignments and remain filterable; they cannot be newly assigned until restored.
 
-Category and tag dropdowns share their trigger, menu surface, flat option rows and selection indicator. Changes to these shared primitives update both designs consistently. They show the full available list without a search field or inline creation. Create new tags in Finance Settings. With focus in the dropdown, type a case-insensitive name prefix to jump to a tag; repeated letters cycle through matches and the prefix resets after one second. Typing moves focus without selecting or filtering. Arrow keys, Home/End and Enter/Space support keyboard selection. Close with Escape, the trigger, or an outside click; Tab moves out to the next field and Shift+Tab returns to the trigger. There are no Clear tags or Done footer actions; deselect tags individually. Touch users scroll and tap without opening the phone keyboard. The picker scrolls only its option list. Manual entry, editing, split allocations, budget inclusion/exclusion and ledger filtering/bulk tagging share this behavior. Ledger rows show tag chips. Choose More transaction actions > Tag transactions to show selection checkboxes at the left of each ledger row and add/remove tags on up to 100 selected transactions atomically. Done tagging exits selection mode. Imports normally start untagged. Confirmed imports with a valid foreign amount can receive a travel tag automatically. Tag edits do not teach category memory.
+Category and tag dropdowns share the same controls. Create new tags in Finance Settings. In a tag picker, type the first letters of a name to jump to a tag. Repeated letters cycle through matches and the prefix resets after one second. Arrow keys and Home/End move focus. Enter or Space toggles a tag. The picker stays open for multiple selections. Escape returns focus to the trigger. Tab moves to the next field. Touch users can scroll the list without opening the phone keyboard.
 
-`GET/POST/PUT /api/finance/tags` lists, creates and updates owned tags. `POST /api/finance/transactions/tags` accepts `transaction_ids`, `tag_ids` and `operation` (`add` or `remove`). These session-only routes use the existing Finance mutation guards. Transaction POST/PUT accepts optional `tag_ids`: omitted preserves existing tags on updates, while `[]` clears them. Creation replay compares canonical tag selections, and financial/tag writes share one database transaction.
+On Transactions, **Filter tags** sits beside Search, Period, Source, Category and Type on wide screens. On phones, open **Filters** first. Choose **Include** (default) or **Exclude** inside the picker. Shift+Tab from the list reaches the matching controls. Switching modes preserves selected tags. The closed picker shows the mode and count, such as **Exclude · 1**. Clear the tag filter from the active filters or deselect the last tag to reset matching to Include and keep the other filters.
+
+Ledger rows show tag chips. Use the individual transaction editor to change assignments. Imports normally start untagged. Confirmed imports with a valid foreign amount can receive a travel tag automatically. Tag edits do not teach category memory.
+
+`GET/POST/PUT /api/finance/tags` lists, creates and updates owned tags. These session-only routes use the existing Finance mutation guards. Transaction POST/PUT accepts optional `tag_ids`: omitted preserves existing tags on updates, while `[]` clears them. Creation replay compares canonical tag selections, and financial/tag writes share one database transaction.
 
 Transaction ledger URLs support comma-separated `tag_ids` UUIDs plus `tag_mode=include|exclude`. Inclusion matches any selected tag; exclusion removes any match and keeps untagged transactions. Tags combine with other ledger filters before pagination, and a transaction with several matching tags counts once. The main Finance dashboard has no tag filter and ignores legacy tag query parameters; month/day navigation and category/recent drill-down links do not carry them. Budgets continue to use their own saved filters and frozen totals.
 
@@ -1239,11 +1271,17 @@ Apply `20261113084805_finance_foreign_currency.sql` before releasing the web app
 
 ## Internal transfers
 
-Finance retains each account's outgoing (`expense`) and incoming (`income`) movement and links them with an Internal transfer classification. Both entries stay visible in Transactions, with neutral amounts and a link to the other account entry. Linked entries are excluded from income, expenses, category/daily charts, ledger group totals and all recurring/one-time budget matching, regardless of filters or tags. Existing entries are not scanned or backfilled, and frozen budget history stays unchanged.
+A transfer links an outgoing expense and an incoming credit between two of your accounts. Both stay visible in Transactions. Only linked entries are excluded from income, expenses, charts, ledger group totals and budgets. The **Internal Transfer** category alone has no effect on totals.
 
-Use **Link as internal transfer** from Review or a transaction's editor. Choose the opposite entry from another active source with the same MYR amount, within one ledger day, and preview both before choosing **Link both entries**. Both entries must exist; either or both may still be in Review. Confirm edited review details or save transaction edits before linking. Linked entries can still receive notes, categories and tags, but amount, direction, source, date, merchant/payee, reference and foreign-details changes require unlinking first. Deletion also requires unlinking.
+In the transaction editor, choose **Link as internal transfer**. Select an opposite entry with the same MYR amount from another active account within one ledger day. Review both entries and choose **Link both entries**. A successful link sets both categories to **Internal Transfer**. Finance creates this category for the owner if missing or restores it if archived. The migration also categorizes both entries of existing linked pairs once. It leaves unlinked history and frozen budget cycles unchanged.
 
-Select **Save rule for future transfers** explicitly on the first pair to approve its ordered sources and exact sender/recipient identities. Future notification pairs link automatically only when both sides arrived after that rule was saved, the same MYR amount is present, posting timestamps are within ten minutes (including midnight), extraction evidence is current and each side has exactly one counterpart. Repeated/ambiguous pairs remain in Review. One-sided entries keep their ordinary accounting state until the second entry is available. Manual and screenshot entries can be linked manually. Manage saved rules under **Finance settings → Transfers**; disabling or deleting a rule preserves completed transfers. **Unlink transfer** restores ordinary accounting for both movements and prevents automatic relinking of that pair.
+Use **Save rule for future transfers** to remember the two accounts and their exact sender or recipient identities. Manage these rules under **Finance settings → Transfers**. Disabling or deleting a rule leaves completed transfers intact.
+
+- A screenshot matching one side of an active rule by account, direction and normalized merchant or payee gets **Internal Transfer** immediately, ahead of ordinary merchant category suggestions. Normal confirmation and duplicate checks still apply. A confirmed entry counts toward totals until the pair is linked.
+- Automatic linking requires both entries to arrive after the rule was saved, match its two sides, have equal MYR amounts and have exactly one eligible counterpart in each direction. Ambiguous matches stay in Review. Manual entries require manual linking.
+- Two screenshots or a screenshot and an Android notification must share a transaction date, regardless of upload order or delay. Reference numbers may differ. Two Android notifications must be posted within ten minutes of each other, even across midnight.
+
+The ledger shows the saved category beside the account. Open the transaction editor to see both accounts and the direction of the transfer. You can edit categories, notes and tags while linked. Save any edits before linking or unlinking because the editor reloads the saved transaction. Retrying a link keeps any category changes. Unlink before deleting an entry or changing its amount, direction, account, date, merchant, payee, reference or foreign details. **Unlink transfer** keeps the current categories, returns both entries to ordinary accounting and prevents the same pair from linking again automatically.
 
 The `direction=transfer` ledger filter selects linked entries. `direction=income` and `direction=expense` exclude transfers, while the default ledger retains both movements. The additive transaction response fields are `transfer_id` and `transfer` (pair ID, creation version, transaction member IDs and the two named sources); existing direction values remain unchanged.
 
@@ -1254,7 +1292,7 @@ Browser-session APIs use the existing Finance authorization and mutation protect
 - `DELETE /api/finance/transfers` accepts `{ id, version }`, where `version` is the transfer's `created_at` returned in transaction metadata.
 - `GET /api/finance/transfers/rules` lists rules; `PUT` accepts `{ id, version, is_active }` and `DELETE` accepts `{ id, version }`, using each rule's `updated_at` version.
 
-Deploy the additive `finance_internal_transfers` migration before the compatible application/OCR build. It adds no module or environment variables. Do not insert rules, pair historical rows or delete old entries during rollout. Run `npm run test:finance-transfers:db` (also part of `npm test`), the transfer API/accounting tests and desktop/mobile transfer browser suite. Browser tests can use `BROWSER_TEST_PORT` when port 4179 is already occupied.
+Apply `20261219151139_finance_transfer_category_screenshots.sql` after the existing Finance migrations and before deploying the updated transfer prompts. It updates the shared database functions used by screenshot uploads and Android notifications. No new environment variables or client releases are required for automatic pairing. Do not replay the one-time category backfill after users have made manual edits. Run `npm run test:finance-transfers:db` (also part of `npm test`), the transfer API/accounting tests and desktop/mobile transfer browser suite. Browser tests can use `BROWSER_TEST_PORT` when port 4179 is already occupied.
 
 
 Rollout verification on 19 November 2026: the connected Supabase project records `20261119044123_finance_internal_transfers.sql`. The connector assigned that version, and the previously unapplied local filename was aligned without changing its SQL body. A rollback-only hosted smoke test verified two-entry linking, replay, saved rules, source-specific budget exclusion, frozen history, unlinking, deletion guards and server-only permissions. The synthetic owner was absent afterward, and no historical pairs or rules were created. Security advisor findings were unchanged; the existing five unrelated unindexed foreign keys were unchanged. Application and OCR deployment is still required to expose the new interface and align advisory duplicate checks.

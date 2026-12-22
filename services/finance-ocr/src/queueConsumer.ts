@@ -80,6 +80,8 @@ function isOwnRecoveredResult(job: ShareQueueJob, result: OcrSuccessData) {
 export class FinanceQueueConsumer {
     private drainPromise: Promise<void> | null = null;
     private stopping = false;
+    private wakePending = false;
+    private readonly cleanups = new Set<Promise<void>>();
 
     constructor(
         private readonly config: Pick<
@@ -99,6 +101,8 @@ export class FinanceQueueConsumer {
     wake() {
         if (this.stopping) return { accepted: false, alreadyRunning: false };
         const alreadyRunning = this.drainPromise !== null;
+        // A commit can arrive while the final empty claim is in flight.
+        this.wakePending = alreadyRunning;
         if (!this.drainPromise) {
             this.drainPromise = this.drain()
                 .catch((error) => {
@@ -109,6 +113,7 @@ export class FinanceQueueConsumer {
                 })
                 .finally(() => {
                     this.drainPromise = null;
+                    if (this.wakePending) this.wake();
                 });
         }
         return { accepted: true, alreadyRunning };
@@ -116,11 +121,12 @@ export class FinanceQueueConsumer {
 
     async stop() {
         this.stopping = true;
-        await this.drainPromise;
+        await this.whenIdle();
     }
 
     async whenIdle() {
-        await this.drainPromise;
+        while (this.drainPromise) await this.drainPromise;
+        await Promise.all(this.cleanups);
     }
 
     private async drain() {
@@ -135,6 +141,7 @@ export class FinanceQueueConsumer {
             let claim;
             let cleanupAfterRelease: ShareBatchCleanupPlan | null = null;
             try {
+                this.wakePending = false;
                 claim = await this.dependencies.repository.claimShareQueueItem({
                     processingVersion: this.config.processingVersion,
                     leaseSeconds: this.config.financeQueueVisibilitySeconds,
@@ -154,7 +161,12 @@ export class FinanceQueueConsumer {
             } finally {
                 release();
             }
-            if (cleanupAfterRelease) await this.cleanup(cleanupAfterRelease);
+            if (cleanupAfterRelease) {
+                // The next batch is eligible as soon as all outcomes are saved.
+                const task = this.cleanup(cleanupAfterRelease);
+                this.cleanups.add(task);
+                void task.finally(() => this.cleanups.delete(task));
+            }
         }
     }
 

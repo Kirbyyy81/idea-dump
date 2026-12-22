@@ -99,6 +99,9 @@ describe('Finance transaction ledger grouping', () => {
     it('uses special icons for common categories and a general fallback', () => {
         expect(getFinanceLedgerCategoryIcon('Drinks')).toBe('food');
         expect(getFinanceLedgerCategoryIcon('Parking and tolls')).toBe('transport');
+        expect(getFinanceLedgerCategoryIcon('Transport')).toBe('transport');
+        expect(getFinanceLedgerCategoryIcon('  SPORTS ')).toBe('sports');
+        expect(getFinanceLedgerCategoryIcon('Sport & recreation')).toBe('sports');
         expect(getFinanceLedgerCategoryIcon('Medical')).toBe('health');
         expect(getFinanceLedgerCategoryIcon('Monthly salary')).toBe('income');
         expect(getFinanceLedgerCategoryIcon('Hackathon')).toBe('general');

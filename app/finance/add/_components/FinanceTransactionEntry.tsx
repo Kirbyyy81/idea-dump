@@ -97,6 +97,8 @@ export function FinanceTransactionEntry({ initialMode }: { initialMode: FinanceE
     const showForeignFields = hasFinanceTravelTag(tagIds, tags);
     const [newSource, setNewSource] = useState('');
     const [file, setFile] = useState<File | null>(null);
+    const [queueBusy, setQueueBusy] = useState(false);
+    const [confirmedSingleId, setConfirmedSingleId] = useState<string>();
     const [selectedFiles, setSelectedFiles] = useState<IncomingFinanceShareFile[]>([]);
     const [isSaving, setIsSaving] = useState(false);
     const [fieldErrors, setFieldErrors] = useState<FinanceFieldErrors>({});
@@ -239,6 +241,14 @@ export function FinanceTransactionEntry({ initialMode }: { initialMode: FinanceE
             if (controller.signal.aborted) return;
             setOcrPhase('idle');
             setUploadProgress(0);
+            if (error instanceof FinanceOcrClientError && error.code === 'finance_queue_active' && error.status === 409) {
+                const id = window.crypto.randomUUID();
+                setConfirmedSingleId(id);
+                setSelectedFiles([{ id, file }]);
+                setFile(null);
+                setScreenshotDialog(null);
+                return;
+            }
             setScreenshotDialog({ status: 'error', message: financeOcrErrorMessage(error) });
         } finally {
             if (uploadControllerRef.current === controller) {
@@ -287,7 +297,7 @@ export function FinanceTransactionEntry({ initialMode }: { initialMode: FinanceE
 
     const selectScreenshots = (nextFiles: File[]) => {
         if (nextFiles.length === 0) return;
-        if (nextFiles.length === 1) {
+        if (nextFiles.length === 1 && !queueBusy) {
             selectScreenshot(nextFiles[0]);
             return;
         }
@@ -301,6 +311,8 @@ export function FinanceTransactionEntry({ initialMode }: { initialMode: FinanceE
     return <AppShell contentClassName="p-5 md:p-8" pageTitle="Add transaction"><div className="mx-auto max-w-2xl">
         <FinanceShareExperience
             selectedFiles={selectedFiles}
+            onQueueBusyChange={setQueueBusy}
+            confirmedSingleId={confirmedSingleId}
             onRemoveSelectedFile={(id) => setSelectedFiles((current) => current.filter((entry) => entry.id !== id))}
             onClearSelectedFiles={() => setSelectedFiles([])}
         >

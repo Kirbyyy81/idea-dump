@@ -28,6 +28,7 @@ Public pairing bootstrap has a database-enforced limit of 100 new requests per m
 ## Notification intake
 
 `GET /api/companion/finance-sources` returns active sources owned by the paired user.
+The Android app refreshes sources when the Finance tab opens or resumes. **Link an app** lists installed apps with launcher entries. The phone saves one app-to-source mapping per package, and only checks notifications for apps the user has linked. The full installed app list stays on the phone.
 `POST /api/companion/notifications` accepts a bounded JSON object:
 
 ```json
@@ -46,7 +47,7 @@ Public pairing bootstrap has a database-enforced limit of 100 new requests per m
 }
 ```
 
-Ryt's package is `my.rytbank.app`. UOB (`com.uob.mightymy`) is intentionally disabled pending a real sample. Starter patterns are stored centrally in the database and have anonymized regression fixtures:
+Ryt's package is `my.rytbank.app`. Both the Android app and the server filter sensitive or unrelated content. Eligible notifications from a linked app with an unfamiliar format can reach Finance Review, and a reviewed format can be learned for that source and package. Apply `20261217104843_finance_companion_installed_apps.sql` before deploying a server and APK that support installed app linking. Starter patterns are stored centrally in the database and have anonymized regression fixtures:
 
 - TNG: `PERSON has transferred RM X.XX to you. Tap here to check the transaction details` suggests income and the sender.
 - TNG: `RM X.XX has been successfully transferred to PERSON.` suggests an expense and the recipient.
@@ -57,7 +58,7 @@ Ryt's package is `my.rytbank.app`. UOB (`com.uob.mightymy`) is intentionally dis
 
 Parsing and manual-rule matching use a working copy normalized with Unicode NFKC, collapsed whitespace, and straight apostrophes. Names retain Unicode and internal punctuation such as `A/P` and `@`. Raw text and replay digests remain unchanged. Multiple monetary values leave the amount unset; unsupported wording does not guess a direction.
 
-The server compares extracted counterparties with the paired user's active saved payees using the existing normalized-name convention. Exactly one match sets `payee_id` and the canonical saved name. Missing, archived, or ambiguous saved-payee matches retain the extracted name. Existing manual Finance rules run afterward with their current priority and precedence. Shared category memory then applies corrections learned from either notifications or screenshots. Expense payee notifications without a manual or learned category default to the owner's active Food category. Income and merchant notifications do not receive this fallback. Notification extraction learning remains separate and does not learn categories or invent fixed note values; category correction evidence has its own shared storage and lifecycle. See [shared category memory](FINANCE_MODULE.md#shared-category-memory).
+The server compares extracted counterparties with the paired user's active saved payees using the existing normalized-name convention. Exactly one match sets `payee_id` and the canonical saved name. Missing, archived, or ambiguous saved-payee matches retain the extracted name. Existing manual Finance rules run afterward with their current priority and precedence. Merchant categories can use corrections from either notifications or screenshots. Payee categories use explicit mappings only. Unmapped expense payee notifications default to the owner's active Food category. Income and merchant notifications do not receive this fallback. Notification extraction learning stays separate. See [shared category memory](FINANCE_MODULE.md#shared-category-memory).
 
 New uploads and Finance Review Retry use the same preparation path: stored extraction patterns, saved-payee matching, manual Finance rules, then duplicate assessment. Manual rules keep precedence. Unknown eligible formats remain reviewable with missing fields. Existing pending candidates are not automatically reparsed. Retry explicitly applies current patterns and saved payees while raw text remains available. Apply the notification-learning migrations below before the compatible web release; no Android reinstall is required.
 
@@ -206,7 +207,7 @@ These are server changes for new intake and explicit Retry. Existing pending rec
 - Test browser pairing through password and email sign-in, capture real Ryt/TNG notifications, interrupt connectivity, then confirm/reject/mark duplicates through the deployed PWA.
 - Verify actual Spotify playback and LRCLIB matching, screen-off behavior, permission revocation, and process recreation on Android 13 and Android 16. Synthetic transport tests do not establish Spotify or head-unit behavior.
 - Record the Android Auto version, head unit, and wired/wireless connection; both lyric fields and uninterrupted Spotify audio must pass on that hardware.
-- Keep UOB disabled until a sanitized sample has passed parser and device validation.
+- Validate a sanitized UOB sample before adding a starter format for that app.
 - Production APK signing and distribution remain separate from this sideload implementation.
 
 For rollback, pause capture on the phone and revoke affected credentials in Finance settings. Keep additive database tables and lineage intact. Local events stay encrypted until accepted or explicitly discarded.

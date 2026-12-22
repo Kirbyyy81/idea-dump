@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.22.1](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.22.0...idea-dump-v0.22.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* fit the transaction editor and save action on laptop screens ([fb2eaba](https://github.com/Kirbyyy81/idea-dump/commit/fb2eaba8988ea8d08d401256b72ec46226eb0f32))
+* refresh the saved category after transfer linking and show it in the ledger ([da68dd5](https://github.com/Kirbyyy81/idea-dump/commit/da68dd5686d5e559f918249143c9945a49946f0b))
+
+## [0.22.0](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.21.2...idea-dump-v0.22.0) (2026-12-19)
+
+
+### Features
+
+* keep payee categories manual and learn categories only for merchants ([c63fa67](https://github.com/Kirbyyy81/idea-dump/commit/c63fa67fe917caa1957f8a274664d2dbe552a372))
+* learn screenshot merchants and directions from corrections per finance source ([dc5f3bc](https://github.com/Kirbyyy81/idea-dump/commit/dc5f3bca3c814f7cca789d0786fd2e3c88cef969))
+* queue Finance screenshot batches in order and show progress for each batch ([44c9757](https://github.com/Kirbyyy81/idea-dump/commit/44c975789a822bdfed5fd6000904e20a6d9adc4d))
+
+
+### Bug Fixes
+
+* align Finance learning and FIFO migrations with hosted Supabase versions ([506a4dd](https://github.com/Kirbyyy81/idea-dump/commit/506a4dd4ae346eb44bdf3aed15cb569ef8717a92))
+* **barcode:** enlarge delete button ([90f89e6](https://github.com/Kirbyyy81/idea-dump/commit/90f89e6bdb59a7b7d2b202e0c2017b697672f0f0))
+* categorize internal transfers and pair matching screenshots with saved rules ([13d252e](https://github.com/Kirbyyy81/idea-dump/commit/13d252e6bb4cc0eb89ddbbd46463b33208b320c6))
+* **companion:** link installed apps to finance ([31785a2](https://github.com/Kirbyyy81/idea-dump/commit/31785a281bdc9f258a96fbf3a0577f5812203676))
+* **deps:** patch semver and vite ([3894b77](https://github.com/Kirbyyy81/idea-dump/commit/3894b77aa17c7bd75d88eaa9358cee3e151add2a))
+* **docs:** introduce IdeaDump to newcomers ([db08528](https://github.com/Kirbyyy81/idea-dump/commit/db085282b8083acb8eb389514861404395769bb7))
+* **docs:** liven up README ([3dd579b](https://github.com/Kirbyyy81/idea-dump/commit/3dd579bb28ce93650ca337e22cff62dcadadbca6))
+* **finance:** recognize Ryt group settlements ([18f4f4f](https://github.com/Kirbyyy81/idea-dump/commit/18f4f4fc5c2ea2cfedd0367cce998c181f846f76))
+* **inventory:** group purchases by date ([3b2ea0c](https://github.com/Kirbyyy81/idea-dump/commit/3b2ea0cb3bcc573257b3efa0b5e14130985370c9))
+* **inventory:** make purchases easier to find ([44e790d](https://github.com/Kirbyyy81/idea-dump/commit/44e790d2eaed6cc231decf1bb071c2fa06b706ef))
+* **inventory:** open dedicated entry pages ([f575367](https://github.com/Kirbyyy81/idea-dump/commit/f57536770524395c8ff23fae46381813952106a7))
+* **log-viewer:** add JSON to TXT ([023622f](https://github.com/Kirbyyy81/idea-dump/commit/023622f681638a25fb36543ba541cc8578738130))
+* **supabase:** align companion migration version ([9c369b7](https://github.com/Kirbyyy81/idea-dump/commit/9c369b7fab1a1e840599dd6e2ed6693139dfe247))
+
 ## [0.21.2](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.21.1...idea-dump-v0.21.2) (2026-12-07)
 
 

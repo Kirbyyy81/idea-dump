@@ -3,6 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { FinanceTransactionRow } from '@/app/finance/_components/FinanceTransactionRow';
 
 describe('shared Finance transaction row', () => {
+    it('shows the Sports icon with the income colour and keeps the category label', () => {
+        const { container } = render(<FinanceTransactionRow categoryName="Sports" direction="income" formattedAmount="RM 10.00" />);
+        const tile = container.querySelector('[data-ledger-category-icon="sports"]');
+        expect(tile?.querySelector('svg')).toBeTruthy();
+        expect(tile?.className).toContain('bg-success-bg');
+        expect(screen.getByText('Sports')).toBeTruthy();
+    });
+
     it('shows the category icon and amount in summary rows without source or category badges', () => {
         const { container } = render(<FinanceTransactionRow density="summary" merchant="Cafe" sourceName="Bank" categoryName="Food" date="2026-09-21" direction="expense" formattedAmount="RM 12.30" />);
         expect(container.querySelector('[data-ledger-category-icon="food"]')).toBeTruthy();

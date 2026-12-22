@@ -10,9 +10,11 @@ import autoprefixer from 'autoprefixer';
 import tailwindConfig from '../../tailwind.config.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const port = Number(process.env.BROWSER_TEST_PORT || 4179);
 const output = await mkdtemp(path.join(tmpdir(), 'finance-budget-browser-'));
 await build({ entryPoints: [path.join(root, 'tests/browser/harness.tsx')], outfile: path.join(output, 'app.js'), bundle: true, jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"development"' },
+    define: { 'process.env.NODE_ENV': '"development"', 'process.env.NEXT_PUBLIC_SUPABASE_URL': JSON.stringify(`http://127.0.0.1:${port}`),
+        'process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY': '"browser-fixture"' },
     alias: { '@': root, '@/lib/finance/ocr/client': path.join(root, 'tests/browser/ocr-client.ts'), '@/components/organisms/AppShell': path.join(root, 'tests/browser/shell.tsx'), 'next/link': path.join(root, 'tests/browser/link.tsx'), 'next/navigation': path.join(root, 'tests/browser/navigation.ts') } });
 await build({ entryPoints: [path.join(root, 'tests/browser/documentation-harness.tsx')], outfile: path.join(output, 'documentation-app.js'), bundle: true, jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"development"' },
@@ -66,5 +68,5 @@ const server = createServer(async (request, response) => {
         response.end(`<!doctype html><html lang="en" style="--font-sans:Arial,sans-serif"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css">${documentation ? '<link rel="stylesheet" href="/documentation-app.css">' : ''}<title>${documentation ? 'Documentation' : app === 'log-viewer-app' ? 'Log Viewer' : 'Budget'} UI test</title></head><body><div id="root"></div><script src="/${app}.js"></script></body></html>`);
     }
 });
-server.listen(Number(process.env.BROWSER_TEST_PORT || 4179), '127.0.0.1', () => process.stdout.write('Budget UI test server ready\n'));
+server.listen(port, '127.0.0.1', () => process.stdout.write('Budget UI test server ready\n'));
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close(async () => { await rm(output, { recursive: true, force: true }); process.exit(0); }));

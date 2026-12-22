@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseFinanceSourceCreate, parseFinanceSourceUpdate } from '@/lib/finance/core/schemas';
 import { FinanceApiError, financeApiRequest } from '@/lib/finance/core/client';
 import {
     getFinanceTransactionFieldErrors,
@@ -20,6 +21,27 @@ const validTransaction = {
     transaction_date: '2026-08-08',
     notes: '',
 };
+
+describe('Finance source tracking', () => {
+    const id = validTransaction.source_id;
+
+    it('defaults to off, accepts past and future dates and distinguishes omitted from cleared', () => {
+        expect(parseFinanceSourceCreate({ name: 'Wallet' })).toMatchObject({ data: { balance_tracking_start_date: null } });
+        for (const balance_tracking_start_date of ['2024-02-29', '2099-09-30', null]) {
+            expect(parseFinanceSourceCreate({ name: 'Wallet', balance_tracking_start_date }))
+                .toMatchObject({ data: { balance_tracking_start_date } });
+            expect(parseFinanceSourceUpdate({ id, balance_tracking_start_date }))
+                .toMatchObject({ data: { updates: { balance_tracking_start_date } } });
+        }
+        expect(parseFinanceSourceUpdate({ id, name: 'Bank' })).not.toHaveProperty('data.updates.balance_tracking_start_date');
+        expect(parseFinanceSourceUpdate({ id, is_archived: true, balance_tracking_start_date: null })).toHaveProperty('error');
+    });
+
+    it.each(['2026-02-29', '2026-09-31', '', true, 20261201])('rejects an invalid date %s', (value) => {
+        expect(parseFinanceSourceCreate({ name: 'Bank', balance_tracking_start_date: value })).toHaveProperty('error');
+        expect(parseFinanceSourceUpdate({ id, balance_tracking_start_date: value })).toHaveProperty('error');
+    });
+});
 
 describe('Finance transaction validation', () => {
     afterEach(() => vi.unstubAllGlobals());

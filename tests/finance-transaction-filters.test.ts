@@ -75,12 +75,13 @@ describe('Finance transaction filters', () => {
     });
 
     it.each([
+        [{ budget_id: 'not-an-id' }, 'Budget ID must be a valid UUID'],
         [{ category_id: 'not-an-id' }, 'Category ID must be a valid UUID'],
         [{ source_id: 'not-an-id' }, 'Source ID must be a valid UUID'],
         [{ date: '2026-02-30' }, 'Date must use YYYY-MM-DD format'],
         [{ date_from: '2026-02-30' }, 'Start date must use YYYY-MM-DD format'],
         [{ date_to: 'not-a-date' }, 'End date must use YYYY-MM-DD format'],
-        [{ direction: 'invalid' }, 'Direction must be income, expense or transfer'],
+        [{ direction: 'invalid' }, 'Choose a valid transaction type'],
         [{ uncategorised: 'false' }, 'Uncategorised must be true when provided'],
         [{ category_id: CATEGORY_ID, uncategorised: 'true' }, 'Choose a category or uncategorised, not both'],
         [{ date: '2026-08-13', date_from: '2026-08-01' }, 'Choose an exact date or a date range, not both'],

@@ -102,6 +102,8 @@ describe('TransactionLedgerFilters', () => {
         expect(screen.getByRole('combobox', { name: 'Ledger source' })).toBeTruthy();
         expect(screen.getByRole('combobox', { name: 'Ledger category' })).toBeTruthy();
         expect(screen.getByRole('combobox', { name: 'Ledger transaction type' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Choose filter tags' }).textContent).toBe('Choose tags');
+        expect(screen.queryByRole('combobox', { name: 'Tag matching' })).toBeNull();
 
         fireEvent.click(toggle);
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -144,6 +146,23 @@ describe('TransactionLedgerFilters', () => {
         expect(replacement.searchParams.get('direction')).toBe('expense');
         expect(replacement.searchParams.get('uncategorised')).toBe('true');
         expect(replacement.options).toEqual({ scroll: false });
+    });
+
+    it('clears only tag matching and selection from a saved link while keeping pending changes', () => {
+        navigation.searchParams = new URLSearchParams({
+            tag_ids: '10000000-0000-4000-8000-000000000001',
+            tag_mode: 'exclude',
+            date: '2026-09-17',
+        });
+        renderFilters();
+        expect(screen.getByRole('button', { name: 'Choose filter tags' }).textContent).toBe('Exclude · 1');
+        fireEvent.click(screen.getByRole('combobox', { name: 'Ledger transaction type' }));
+        fireEvent.click(screen.getByRole('option', { name: 'Expense' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Clear Exclude tags filter' }));
+        expect(Object.fromEntries(latestReplacement().searchParams)).toEqual({
+            date: '2026-09-17',
+            direction: 'expense',
+        });
     });
 
     it('clears a conflicting custom boundary while applying the selected date', () => {

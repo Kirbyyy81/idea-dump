@@ -1,24 +1,34 @@
 'use client';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { Select } from '@/components/atoms/Select';
+
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { parseFinanceTagFilter, type FinanceTagFilter } from '@/lib/finance/tagValues';
 import { FinanceTagPicker } from './FinanceTagPicker';
-import { parseFinanceTagFilter, writeFinanceTagFilter, type FinanceTagFilter } from '@/lib/finance/tagValues';
-export function FinanceTagFilter({ onChangeFilter }: { onChangeFilter?: (filter: FinanceTagFilter) => void } = {}) {
-    const router = useRouter(); const path = usePathname(); const params = useSearchParams();
+
+export function FinanceTagFilter({ onChangeFilter }: { onChangeFilter: (filter: FinanceTagFilter) => void }) {
+    const params = useSearchParams();
     const queryString = params.toString();
-    const pending = useRef(queryString);
-    const [filter, setFilter] = useState<FinanceTagFilter>(() => parseFinanceTagFilter(params));
-    useEffect(() => { pending.current = queryString; setFilter(parseFinanceTagFilter(new URLSearchParams(queryString))); }, [queryString]);
+    const [filter, setFilter] = useState(() => parseFinanceTagFilter(params));
+
+    useEffect(() => {
+        setFilter(parseFinanceTagFilter(new URLSearchParams(queryString)));
+    }, [queryString]);
+
     const change = (next: FinanceTagFilter) => {
         setFilter(next);
-        if (onChangeFilter) { onChangeFilter(next); return; }
-        const query = writeFinanceTagFilter(new URLSearchParams(pending.current), next).toString();
-        pending.current = query;
-        router.replace(query ? `${path}?${query}` : path, { scroll: false });
+        onChangeFilter(next);
     };
-    return <div className="flex min-w-0 flex-wrap items-start gap-3" aria-label="Tag filters">
-        <div className="min-w-0 flex-1 basis-48"><FinanceTagPicker label="Filter tags" value={filter.tagIds || []} onChange={tagIds => change({ ...filter, tagIds })} includeArchived /></div>
-        <Select label="Tag matching" ariaLabel="Tag matching" value={filter.tagMode || 'include'} onChange={tagMode => change({ ...filter, tagMode: tagMode as 'include' | 'exclude' })} options={[{ value: 'include', label: 'Include tags' }, { value: 'exclude', label: 'Exclude tags' }]} />
-    </div>;
+
+    return (
+        <FinanceTagPicker
+            label="Filter tags"
+            value={filter.tagIds ?? []}
+            includeArchived
+            filterMode={{
+                mode: filter.tagMode ?? 'include',
+                onChange: tagMode => change({ ...filter, tagMode }),
+            }}
+            onChange={tagIds => change({ tagIds, tagMode: tagIds.length ? filter.tagMode : 'include' })}
+        />
+    );
 }
