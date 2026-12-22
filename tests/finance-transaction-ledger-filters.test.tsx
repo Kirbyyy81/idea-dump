@@ -1,11 +1,20 @@
-vi.mock('@/app/finance/_components/FinanceReferenceData', async (original) => ({ ...await original<object>(), useFinanceReferenceData: () => ({ tags: [], status: 'ready' }) }));
+import { AlertProvider } from '@/lib/contexts/AlertContext';
+import { FinanceTransactionsClient } from '@/app/finance/transactions/_components/FinanceTransactionsClient';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransactionLedgerFilters } from '@/app/finance/transactions/_components/TransactionLedgerFilters';
 import { getFinanceLedgerPeriodRange } from '@/app/finance/transactions/_components/transactionLedger';
 import { getLocalFinanceDate } from '@/lib/finance/core/values';
 import { FinanceTransaction } from '@/lib/types';
+
+const travel = { id: '20000000-0000-4000-8000-000000000001', name: 'Travel', is_archived: false };
+
+vi.mock('@/app/finance/_components/FinanceReferenceData', async (original) => ({
+    ...await original<object>(),
+    useFinanceReferenceData: () => ({ tags: [travel], sources: [], categories: [], status: 'ready' }),
+}));
+vi.mock('@/components/organisms/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => children }));
 
 const navigation = vi.hoisted(() => ({
     pathname: '/finance/transactions',
@@ -89,6 +98,56 @@ beforeEach(() => {
 });
 
 describe('TransactionLedgerFilters', () => {
+    it('keeps the balance source and range when excluding and deselecting a tag', () => {
+        const range = {
+            source_id: '00000000-0000-4000-8000-000000000002',
+            date_from: '2026-06-05', date_to: '2026-10-02',
+        };
+        navigation.searchParams = new URLSearchParams(range);
+        renderFilters();
+        const trigger = screen.getByRole('button', { name: 'Choose filter tags' });
+        fireEvent.click(trigger);
+        fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+        const tag = screen.getByRole('button', { name: 'Travel' });
+        fireEvent.click(tag);
+        expect(trigger.textContent).toBe('Exclude · 1');
+        expect(Object.fromEntries(latestReplacement().searchParams)).toEqual({
+            ...range, tag_mode: 'exclude', tag_ids: travel.id,
+        });
+        fireEvent.click(tag);
+        expect(Object.fromEntries(latestReplacement().searchParams)).toEqual(range);
+        expect(screen.getByRole('button', { name: 'Include' }).getAttribute('aria-pressed')).toBe('true');
+
+        fireEvent.keyDown(tag, { key: 'Tab', shiftKey: true });
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Include' }), { key: 'Tab', shiftKey: true });
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(trigger);
+    });
+
+    it('clears a budget while retaining the selected tags', () => {
+        navigation.searchParams = new URLSearchParams({ budget_id: 'food', tag_ids: travel.id });
+        renderFilters({ budgetName: 'Lunch' });
+        expect(screen.getByRole('button', { name: 'Clear Include tags filter' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Clear Budget: Lunch filter' }));
+        expect(Object.fromEntries(latestReplacement().searchParams)).toEqual({ tag_ids: travel.id });
+    });
+
+    it('restores local search from the ledger URL and keeps the balance range when clearing it', () => {
+        const range = { source_id: historicalTransaction.source_id, date_from: '2026-06-05', date_to: '2026-10-02' };
+        navigation.searchParams = new URLSearchParams({ ...range, search: 'missing' });
+        render(<AlertProvider>
+            <FinanceTransactionsClient initialQuery="" initialTransactions={[historicalTransaction]} />
+        </AlertProvider>);
+        expect(screen.queryByText('Historical purchase')).toBeNull();
+        const search = screen.getByRole<HTMLInputElement>('textbox', { name: 'Search' });
+        expect(search.value).toBe('missing');
+        fireEvent.change(search, { target: { value: '' } });
+        expect(screen.getByText('Historical purchase')).toBeTruthy();
+        expect(Object.fromEntries(new URL(window.location.href).searchParams)).toEqual(range);
+        expect(navigation.replace).not.toHaveBeenCalled();
+    });
+
     it('keeps controls visible on desktop and toggles them from the mobile button', () => {
         renderFilters();
 

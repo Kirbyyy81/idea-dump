@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getFinanceDashboard } from '@/lib/finance/core/service';
+import { getFinanceDashboard, updateFinanceSourceForUser } from '@/lib/finance/core/service';
 import {
     findFinanceTransaction,
     listFinanceReviewQueue,
@@ -22,10 +22,11 @@ const database = vi.hoisted(() => {
         order: vi.fn(),
         range: vi.fn(),
         select: vi.fn(),
+        update: vi.fn(),
         rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
         then: (resolve: (value: typeof result) => unknown) => Promise.resolve(resolve(result)),
     };
-    for (const method of ['eq', 'from', 'gte', 'is', 'lte', 'lt', 'limit', 'not', 'or', 'order', 'range', 'select'] as const) {
+    for (const method of ['eq', 'from', 'gte', 'is', 'lte', 'lt', 'limit', 'not', 'or', 'order', 'range', 'select', 'update'] as const) {
         query[method].mockReturnValue(query);
     }
     query.maybeSingle.mockResolvedValue(result);
@@ -38,6 +39,41 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 beforeEach(() => {
     vi.clearAllMocks();
+});
+
+describe('Finance source balance updates', () => {
+    const input = { id: 'wallet', archiveRequested: false, updates: { balance_tracking_start_date: '2026-09-01' } };
+
+    it('scopes a tracking change to the owner and returns the stored start date', async () => {
+        database.maybeSingle.mockResolvedValueOnce({
+            data: { id: input.id, name: 'Wallet', ...input.updates }, error: null,
+        });
+        const source = await updateFinanceSourceForUser('user-1', input);
+        expect(database.update).toHaveBeenCalledWith(input.updates);
+        expect(database.eq.mock.calls).toEqual([['id', input.id], ['user_id', 'user-1']]);
+        expect(source.balance_tracking_start_date).toBe('2026-09-01');
+    });
+
+    it.each([
+        ['23514', 'Restore the source before enabling balance tracking'],
+        ['40001', 'Source changed concurrently. Reload and retry.'],
+        ['23505', 'This source name already exists'],
+    ])('reports a conflict for %s when saving tracking settings', async (code, message) => {
+        database.maybeSingle.mockResolvedValueOnce({ data: null, error: { code } });
+        await expect(updateFinanceSourceForUser('user-1', input)).rejects.toMatchObject({ status: 409, message });
+    });
+
+    it('surfaces a failed balance lookup instead of displaying an empty dashboard', async () => {
+        const error = new Error('Balance lookup failed');
+        database.rpc.mockImplementation(async name => ({
+            data: [], error: name === 'finance_source_balances' ? error : null,
+        }));
+        try {
+            await expect(getFinanceDashboard('user-1', '2026-09')).rejects.toBe(error);
+        } finally {
+            database.rpc.mockResolvedValue({ data: [], error: null });
+        }
+    });
 });
 
 describe('Finance transaction repository filters', () => {
