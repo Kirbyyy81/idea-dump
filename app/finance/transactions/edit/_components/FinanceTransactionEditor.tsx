@@ -1,12 +1,12 @@
 'use client';
 import { FinanceSplitFields, persistSplitDraft, splitDraft, splitDraftBalances } from '@/app/finance/_components/FinanceSplitFields';
-import { financeSplitHref } from '@/lib/finance/transactions/splitValues';
 import { FinanceTransferLink } from '@/app/finance/_components/FinanceTransferLink';
 
 import { type FormEvent, useMemo, useState, useTransition } from 'react';
 import { submitFinanceFormOnEnter } from '@/app/finance/_components/submitFinanceFormOnEnter';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { financeLedgerQuery, financeLedgerReturnHref, financeTransactionEditorHref } from '@/lib/finance/transactions/filters';
 import { FinanceForeignFields } from '@/app/finance/_components/FinanceForeignFields';
 import { hasFinanceTravelTag } from '@/lib/finance/tagValues';
 import { formatFinanceForeignDetails, parseForeignDetails } from '@/lib/finance/transactions/foreignCurrency';
@@ -66,6 +66,8 @@ export function FinanceTransactionEditor({
     loadError,
 }: FinanceTransactionEditorProps) {
     const router = useRouter();
+    const ledgerQuery = financeLedgerQuery(useSearchParams());
+    const ledger = financeLedgerReturnHref(ledgerQuery);
     const [parts, setParts] = useState(() => splitDraft(initialSplit));
     const [splitError, setSplitError] = useState('');
     const [splitStale, setSplitStale] = useState(false);
@@ -191,7 +193,7 @@ export function FinanceTransactionEditor({
                 }),
             }, { fallbackMessage: 'Could not save transaction' });
             showSuccessToast('Transaction updated');
-            router.push('/finance/transactions');
+            router.push(ledger);
             router.refresh();
         } catch (error) {
             if (initialSplit && error instanceof FinanceApiError && error.status === 409) {
@@ -212,7 +214,7 @@ export function FinanceTransactionEditor({
     };
 
     const backAction = (
-        <Link href="/finance/transactions" className="btn-secondary">
+        <Link href={ledger} className="btn-secondary">
             <BackDoodleIcon size={16} className="mr-2" />
             Back to transactions
         </Link>
@@ -242,7 +244,7 @@ export function FinanceTransactionEditor({
                                     Retry
                                 </Button>
                             )}
-                            <Link href="/finance/transactions" className="btn-secondary">
+                            <Link href={ledger} className="btn-secondary">
                                 Back to transactions
                             </Link>
                         </div>
@@ -284,14 +286,14 @@ export function FinanceTransactionEditor({
                             {initialSplit && <section aria-labelledby="split-payments-heading" className="mt-5 space-y-4 border-t border-border-default pt-5">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <h2 id="split-payments-heading" className="text-base font-bold">Split payments</h2>
-                                    <Link href={financeSplitHref(initialTransaction.id)} className="btn-secondary">Manage split</Link>
+                                    <Link href={financeTransactionEditorHref(initialTransaction.id, ledgerQuery, 'split')} className="btn-secondary">Manage split</Link>
                                 </div>
                                 <FinanceSplitFields payment={initialSplit.payment} amount={form.amount} parts={parts} setParts={setParts} disabled={isSaving || splitStale} />
                                 {splitError && <p role="alert" className="text-sm text-error">{splitError}</p>}
                                 {splitStale && <Button type="button" variant="secondary" onClick={() => router.refresh()}>Reload transaction</Button>}
                             </section>}
                             {initialSplit ? <div className="mt-5 flex flex-wrap justify-end gap-2">
-                                    <Link href="/finance/transactions" className="btn-secondary">
+                                    <Link href={ledger} className="btn-secondary">
                                         Cancel
                                     </Link>
                                     <Button type="submit" isLoading={isSaving} disabled={isSaving || splitStale || Boolean(initialSplit && !splitDraftBalances(parts, form.amount))}>
@@ -300,7 +302,7 @@ export function FinanceTransactionEditor({
                             </div> : <FinanceTransferLink kind="transaction" id={initialTransaction.id} transfer={initialTransaction.transfer} disabled={isSaving} onBusyChange={setIsSubmitting}
                                 blockedReason={hasUnsavedChanges ? (initialTransaction.transfer_id ? 'Save your changes before unlinking a transfer.' : 'Save your changes before linking a transfer.') : undefined}
                                 onChanged={() => startTransferRefresh(() => router.refresh())} actions={<>
-                                    <Link href="/finance/transactions" className="btn-secondary">
+                                    <Link href={ledger} className="btn-secondary">
                                         Cancel
                                     </Link>
                                     <Button type="submit" isLoading={isSaving} disabled={isSaving}>

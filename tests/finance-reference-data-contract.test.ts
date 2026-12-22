@@ -55,7 +55,9 @@ describe('Finance reference data contract', () => {
         );
 
         expect(referenceMapper).not.toMatch(/user_id|created_at|updated_at/);
-        expect(sourceList).toContain(".select('id, name, filename_aliases, ocr_aliases, is_archived')");
+        expect(repositorySource).toContain("const SOURCE_DETAILS = 'id, name, filename_aliases, ocr_aliases, is_archived, balance_tracking_start_date';");
+        expect(sourceList).toContain('.select(SOURCE_DETAILS)');
+        expect(referenceMapper).toContain('balance_tracking_start_date: value.balance_tracking_start_date');
         expect(categoryList).toContain(".select('id, name, is_archived')");
         expect(sourceList).not.toContain(".select('*')");
         expect(categoryList).not.toContain(".select('*')");

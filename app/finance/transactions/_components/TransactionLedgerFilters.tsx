@@ -28,6 +28,7 @@ import {
 import type { FinanceLedgerPeriod } from './transactionLedger';
 
 interface TransactionLedgerFiltersProps {
+    budgetName?: string;
     categories: FinanceReferenceOption[];
     error: string | null;
     onQueryChange: (query: string) => void;
@@ -38,7 +39,7 @@ interface TransactionLedgerFiltersProps {
     transactions: FinanceTransactionView[];
 }
 
-type FilterDimension = 'tag' | 'category' | 'date' | 'direction' | 'source';
+type FilterDimension = 'budget' | 'tag' | 'category' | 'date' | 'direction' | 'source';
 
 const ALL_VALUE = '';
 const UNCATEGORISED_VALUE = '__uncategorised__';
@@ -54,6 +55,7 @@ const directionOptions = [
     { value: ALL_VALUE, label: 'All transactions' },
     { value: 'income', label: 'Income' },
     { value: 'expense', label: 'Expense' },
+    { value: 'non_transfer', label: 'Non-transfers' },
     { value: 'transfer', label: 'Internal transfers' },
 ];
 
@@ -64,6 +66,7 @@ function deleteDateFilters(searchParams: URLSearchParams) {
 }
 
 export function TransactionLedgerFilters({
+    budgetName,
     categories,
     error,
     onQueryChange,
@@ -132,6 +135,17 @@ export function TransactionLedgerFilters({
         router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     };
 
+    // Keep free text local while making browser Back and edit links restore it.
+    const changeSearch = (value: string) => {
+        onQueryChange(value);
+        const next = new URLSearchParams(pendingSearchParamsRef.current);
+        next.delete('q');
+        if (value) next.set('search', value);
+        else next.delete('search');
+        pendingSearchParamsRef.current = next.toString();
+        window.history.replaceState(null, '', pendingSearchParamsRef.current ? `${pathname}?${pendingSearchParamsRef.current}` : pathname);
+    };
+
     const setPeriodFilter = (nextPeriod: FinanceLedgerPeriod) => {
         setPeriod(nextPeriod);
         if (nextPeriod === 'custom') return;
@@ -195,6 +209,7 @@ export function TransactionLedgerFilters({
 
     const clearFilter = (dimension: FilterDimension) => {
         replaceSearchParams((next) => {
+            if (dimension === 'budget') next.delete(FINANCE_TRANSACTION_FILTER_KEYS.budgetId);
             if (dimension === 'tag') { next.delete('tag_ids'); next.delete('tag_mode'); }
             if (dimension === 'date') deleteDateFilters(next);
             if (dimension === 'source') next.delete(FINANCE_TRANSACTION_FILTER_KEYS.sourceId);
@@ -230,6 +245,7 @@ export function TransactionLedgerFilters({
     const selectedSource = sourceFilterOptions.find((source) => source.id === sourceId);
     const selectedCategory = categoryFilterOptions.find((category) => category.id === categoryId);
     const activeFilters = [
+        budgetName ? { dimension: 'budget' as const, label: `Budget: ${budgetName}` } : null,
         searchParams.get('tag_ids') ? { dimension: 'tag' as const, label: `${searchParams.get('tag_mode') === 'exclude' ? 'Exclude' : 'Include'} tags` } : null,
         dateLabel ? { dimension: 'date' as const, label: dateLabel } : null,
         sourceId ? {
@@ -245,7 +261,7 @@ export function TransactionLedgerFilters({
         } : null,
         direction ? {
             dimension: 'direction' as const,
-            label: `Type: ${direction === 'income' ? 'Income' : 'Expense'}`,
+            label: `Type: ${directionOptions.find(option => option.value === direction)?.label}`,
         } : null,
     ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter));
     const categoryValue = isUncategorised ? UNCATEGORISED_VALUE : categoryId || ALL_VALUE;
@@ -254,13 +270,13 @@ export function TransactionLedgerFilters({
     const customDateTo = exactDate || dateTo || '';
 
     return (
-        <div className="border-b border-border-default">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-5 py-4 md:grid-cols-2 md:items-start lg:grid-cols-6">
-                <label className="min-w-0 space-y-2 md:col-span-2">
+        <div className="border-b border-border-default [container-type:inline-size]">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-5 py-4 md:grid-cols-2 md:items-start md:[@container_(min-width:640px)]:grid-cols-3 [@container_(min-width:980px)]:grid-cols-[1.35fr_1fr_1fr_1.05fr_1.15fr_1fr]">
+                <label className="min-w-0 space-y-2">
                     <span className="block text-sm text-text-secondary">Search</span>
                     <Input
                         value={query}
-                        onChange={(event) => onQueryChange(event.target.value)}
+                        onChange={(event) => changeSearch(event.target.value)}
                         placeholder="Search transactions"
                     />
                 </label>
@@ -282,7 +298,7 @@ export function TransactionLedgerFilters({
                         isMobileOpen ? 'grid grid-cols-1 sm:grid-cols-2' : 'hidden'
                     )}
                 >
-                    <div className="space-y-2">
+                    <div className="min-w-0 space-y-2">
                         <span className="block text-sm text-text-secondary">Period</span>
                         <Select
                             value={period}
@@ -292,8 +308,41 @@ export function TransactionLedgerFilters({
                             buttonClassName="w-full"
                         />
                     </div>
+                    <div className="min-w-0 space-y-2">
+                        <span className="block text-sm text-text-secondary">Source</span>
+                        <Select
+                            value={sourceId}
+                            onChange={setSourceFilter}
+                            options={sourceOptions}
+                            ariaLabel="Ledger source"
+                            buttonClassName="w-full"
+                            disabled={!referenceFiltersReady}
+                        />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                        <span className="block text-sm text-text-secondary">Category</span>
+                        <Select
+                            value={categoryValue}
+                            onChange={setCategoryFilter}
+                            options={categoryOptions}
+                            ariaLabel="Ledger category"
+                            buttonClassName="w-full"
+                            disabled={!referenceFiltersReady}
+                        />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                        <span className="block text-sm text-text-secondary">Type</span>
+                        <Select
+                            value={direction}
+                            onChange={setDirectionFilter}
+                            options={directionOptions}
+                            ariaLabel="Ledger transaction type"
+                            buttonClassName="w-full"
+                        />
+                    </div>
+                    <FinanceTagFilter onChangeFilter={filter => replaceSearchParams(next => writeFinanceTagFilter(next, filter))} />
                     {period === 'custom' && (
-                        <>
+                        <div className="col-span-full grid gap-3 sm:grid-cols-2 md:max-w-xl">
                             <div className="space-y-2">
                                 <span className="block text-sm text-text-secondary">From</span>
                                 <div className="flex items-center gap-1">
@@ -340,43 +389,10 @@ export function TransactionLedgerFilters({
                                     )}
                                 </div>
                             </div>
-                        </>
+                        </div>
                     )}
-                    <div className="space-y-2">
-                        <span className="block text-sm text-text-secondary">Source</span>
-                        <Select
-                            value={sourceId}
-                            onChange={setSourceFilter}
-                            options={sourceOptions}
-                            ariaLabel="Ledger source"
-                            buttonClassName="w-full"
-                            disabled={!referenceFiltersReady}
-                        />
-                    </div>
-                    <div className="space-y-2">
-                        <span className="block text-sm text-text-secondary">Category</span>
-                        <Select
-                            value={categoryValue}
-                            onChange={setCategoryFilter}
-                            options={categoryOptions}
-                            ariaLabel="Ledger category"
-                            buttonClassName="w-full"
-                            disabled={!referenceFiltersReady}
-                        />
-                    </div>
-                    <div className="space-y-2">
-                        <span className="block text-sm text-text-secondary">Type</span>
-                        <Select
-                            value={direction}
-                            onChange={setDirectionFilter}
-                            options={directionOptions}
-                            ariaLabel="Ledger transaction type"
-                            buttonClassName="w-full"
-                        />
-                    </div>
-                    <div className="md:col-span-2 lg:col-span-6"><FinanceTagFilter onChangeFilter={filter => replaceSearchParams(next => { writeFinanceTagFilter(next, filter); })} /></div>
                     {status !== 'ready' && (
-                        <div className="md:col-span-2 lg:col-span-6">
+                        <div className="col-span-full">
                             <FinanceReferenceDataState status={status} error={error} retry={refresh} />
                         </div>
                     )}
@@ -392,7 +408,7 @@ export function TransactionLedgerFilters({
                             key={filter.dimension}
                             className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border-subtle bg-bg-subtle py-1 pl-3 pr-1 text-xs font-bold text-text-secondary"
                         >
-                            <span>{filter.label}</span>
+                            <span className="min-w-0 break-words">{filter.label}</span>
                             <button
                                 type="button"
                                 className="grid size-8 place-items-center rounded-full hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-dark"

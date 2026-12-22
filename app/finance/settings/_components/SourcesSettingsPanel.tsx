@@ -1,6 +1,10 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { DatePicker } from '@/components/atoms/DatePicker';
+import { Toggle } from '@/components/atoms/Toggle';
+import { FINANCE_TIME_ZONE, getFinanceDateInTimeZone } from '@/lib/finance/core/values';
 import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
 import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
@@ -15,13 +19,30 @@ import { FinanceSourceDetail } from '@/lib/types';
 import { useAlert } from '@/lib/contexts/AlertContext';
 import { financeApiRequest } from '@/lib/finance/core/client';
 
+function BalanceTrackingFields({ startDate, onChange, disabled }: {
+    startDate: string | null;
+    onChange: (value: string | null) => void;
+    disabled: boolean;
+}) {
+    const today = getFinanceDateInTimeZone(FINANCE_TIME_ZONE);
+    return <>
+        <Toggle toggleLabel="Track balance" checked={startDate !== null} disabled={disabled}
+            onChange={(enabled) => onChange(enabled ? today : null)} />
+        {startDate !== null && <DatePicker label="Tracking start date" ariaLabel="Tracking start date"
+            required value={startDate} today={today} onChange={onChange} disabled={disabled} />}
+    </>;
+}
+
 export function SourcesSettingsPanel() {
+    const router = useRouter();
     const { showError, showSuccess } = useAlert();
     const { upsertSource, removeSource } = useFinanceReferenceData();
     const [sources, setSources] = useState<FinanceSourceDetail[]>([]);
     const [name, setName] = useState('');
     const [filenameAliases, setFilenameAliases] = useState('');
     const [ocrAliases, setOcrAliases] = useState('');
+    const [startDate, setStartDate] = useState<string | null>(null);
+    const [editingStartDate, setEditingStartDate] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editingName, setEditingName] = useState('');
     const [editingFilenameAliases, setEditingFilenameAliases] = useState('');
@@ -69,13 +90,16 @@ export function SourcesSettingsPanel() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name,
+                    balance_tracking_start_date: startDate,
                     ...(filenameAliases.trim() ? { filename_aliases: filenameAliases.split(',') } : {}),
                     ...(ocrAliases.trim() ? { ocr_aliases: ocrAliases.split(',') } : {}),
                 }),
             }, { fallbackMessage: 'Could not create source' });
             setSources((current) => [...current, payload.data]);
             upsertSource(payload.data);
+            if (payload.data.balance_tracking_start_date) router.refresh();
             setName('');
+            setStartDate(null);
             setFilenameAliases('');
             setOcrAliases('');
             showSuccess('Source created');
@@ -88,7 +112,7 @@ export function SourcesSettingsPanel() {
 
     const updateSource = async (
         source: FinanceSourceDetail,
-        updates: Partial<Pick<FinanceSourceDetail, 'name' | 'filename_aliases' | 'ocr_aliases' | 'is_archived'>>
+        updates: Partial<Pick<FinanceSourceDetail, 'name' | 'filename_aliases' | 'ocr_aliases' | 'balance_tracking_start_date' | 'is_archived'>>
     ) => {
         if (pendingSourceId) return;
         setPendingSourceId(source.id);
@@ -101,12 +125,13 @@ export function SourcesSettingsPanel() {
             setSources((current) => current.map((item) => item.id === source.id ? payload.data : item));
             if (payload.data.is_archived) removeSource(payload.data.id);
             else upsertSource(payload.data);
+            if (source.balance_tracking_start_date || payload.data.balance_tracking_start_date) router.refresh();
             setEditingId(null);
             showSuccess(updates.is_archived === true
                 ? 'Source archived'
                 : updates.is_archived === false
                     ? 'Source restored'
-                    : 'Source renamed');
+                    : 'Source updated');
         } catch (error) {
             showError(error instanceof Error ? error.message : 'Could not update source');
         } finally {
@@ -123,6 +148,7 @@ export function SourcesSettingsPanel() {
             }, { fallbackMessage: 'Could not delete source' });
             setSources((current) => current.filter((source) => source.id !== deleting.id));
             removeSource(deleting.id);
+            if (deleting.balance_tracking_start_date) router.refresh();
             setDeleting(null);
             showSuccess('Unused source permanently deleted');
         } catch (error) {
@@ -154,6 +180,7 @@ export function SourcesSettingsPanel() {
                                 <Input value={ocrAliases} onChange={(event) => setOcrAliases(event.target.value)} placeholder="Ryt Bank" />
                             </label>
                             <p className="text-xs text-text-muted">Separate aliases with commas. The source name is always checked too.</p>
+                            <BalanceTrackingFields startDate={startDate} onChange={setStartDate} disabled={isSaving} />
                         </FinanceSettingsFormCard>
                     </form>
                     <FinanceSettingsLibrary
@@ -173,6 +200,8 @@ export function SourcesSettingsPanel() {
                                         event.preventDefault();
                                         void updateSource(source, {
                                             name: editingName,
+                                            ...(editingStartDate !== source.balance_tracking_start_date
+                                                ? { balance_tracking_start_date: editingStartDate } : {}),
                                             filename_aliases: editingFilenameAliases.split(',').map((alias) => alias.trim()).filter(Boolean),
                                             ocr_aliases: editingOcrAliases.split(',').map((alias) => alias.trim()).filter(Boolean),
                                         });
@@ -181,6 +210,8 @@ export function SourcesSettingsPanel() {
                                     <Input required aria-label={`Source name for ${source.name}`} value={editingName} onChange={(event) => setEditingName(event.target.value)} />
                                     <Input aria-label="Filename aliases" value={editingFilenameAliases} onChange={(event) => setEditingFilenameAliases(event.target.value)} placeholder="Filename aliases, comma separated" />
                                     <Input aria-label="OCR aliases" value={editingOcrAliases} onChange={(event) => setEditingOcrAliases(event.target.value)} placeholder="OCR aliases, comma separated" />
+                                    {!source.is_archived && <BalanceTrackingFields startDate={editingStartDate}
+                                        onChange={setEditingStartDate} disabled={pendingSourceId !== null} />}
                                     <div className="flex gap-2">
                                         <Button type="submit" isLoading={pendingSourceId === source.id} disabled={pendingSourceId !== null}>Save</Button>
                                         <Button type="button" variant="ghost" disabled={pendingSourceId !== null} onClick={() => setEditingId(null)}>Cancel</Button>
@@ -196,6 +227,7 @@ export function SourcesSettingsPanel() {
                                         <Button type="button" variant="ghost" aria-label={`Edit source ${source.name}`} disabled={pendingSourceId !== null} onClick={() => {
                                             setEditingId(source.id);
                                             setEditingName(source.name);
+                                            setEditingStartDate(source.balance_tracking_start_date ?? null);
                                             setEditingFilenameAliases(source.filename_aliases.join(', '));
                                             setEditingOcrAliases(source.ocr_aliases.join(', '));
                                         }}>Edit</Button>

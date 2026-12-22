@@ -1,4 +1,6 @@
 import type { FinancePayeeCategoryUpdate, FinanceScreenshotReviewInput } from '@/lib/types';
+import type { FinanceSourceCreateInput } from '@/lib/finance/core/schemas';
+import type { FinanceTransactionFilters } from '@/lib/finance/transactions/filters';
 import type { FinanceTagFilter } from '@/lib/finance/tagValues';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { FinanceCategory, FinanceSplitAllocation, FinanceLinkChanges, FinanceSource, FinanceTransaction } from '@/lib/types';
@@ -123,10 +125,16 @@ export async function deleteFinanceCategory(userId: string, categoryId: string) 
     });
 }
 
+const SOURCE_DETAILS = 'id, name, filename_aliases, ocr_aliases, is_archived, balance_tracking_start_date';
+
+export async function listFinanceSourceBalances(userId: string) {
+    return createAdminClient().rpc('finance_source_balances', { p_user_id: userId });
+}
+
 export async function listFinanceSources(userId: string) {
     return createAdminClient()
         .from('dim_finance_sources')
-        .select('id, name, filename_aliases, ocr_aliases, is_archived')
+        .select(SOURCE_DETAILS)
         .eq('user_id', userId)
         .order('is_archived')
         .order('name');
@@ -205,16 +213,12 @@ export async function listRuntimeFinanceFieldTemplates(userId: string) {
 
 export async function createFinanceSource(
     userId: string,
-    input: {
-        name: string;
-        filename_aliases: string[];
-        ocr_aliases: string[];
-    }
+    input: FinanceSourceCreateInput
 ) {
     return createAdminClient()
         .from('dim_finance_sources')
         .insert({ user_id: userId, ...input })
-        .select('id, name, filename_aliases, ocr_aliases, is_archived')
+        .select(SOURCE_DETAILS)
         .single();
 }
 
@@ -236,7 +240,7 @@ export async function updateFinanceSource(
         .update(updates)
         .eq('id', sourceId)
         .eq('user_id', userId)
-        .select('id, name, filename_aliases, ocr_aliases, is_archived')
+        .select(SOURCE_DETAILS)
         .maybeSingle();
 }
 
@@ -355,7 +359,7 @@ export async function listFinanceTransactions(
         date: string | null;
         dateFrom: string | null;
         dateTo: string | null;
-        direction: FinanceTransaction['direction'] | 'transfer' | null;
+        direction: FinanceTransactionFilters['direction'];
         uncategorised: boolean;
         pageSize: number;
     }
@@ -391,6 +395,7 @@ export async function listFinanceTransactions(
             if (options.dateTo) query = query.lte('transaction_date', options.dateTo);
         }
         if (options.direction === 'transfer') query = query.not('transfer_id', 'is', null);
+        else if (options.direction === 'non_transfer') query = query.is('transfer_id', null);
         else if (options.direction) query = query.eq('direction', options.direction).is('transfer_id', null);
         if (options.query) {
             const filters = [

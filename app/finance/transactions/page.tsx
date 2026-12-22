@@ -1,6 +1,9 @@
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { FinanceTransactionsClient } from '@/app/finance/transactions/_components/FinanceTransactionsClient';
 import { requireFinancePageAccess } from '@/lib/finance/core/pageAccess';
+import { getFinanceBudgetDetail } from '@/lib/finance/budgets/service';
+import { filterBudgetTransactions } from '@/lib/finance/budgets/ledger';
+import { isFinanceServiceError } from '@/lib/finance/core/errors';
 import { getFinanceTransactions } from '@/lib/finance/core/service';
 import { parseFinanceTransactionListFilters } from '@/lib/finance/transactions/filters';
 
@@ -22,6 +25,18 @@ function toUrlSearchParams(values: Record<string, string | string[] | undefined>
     return searchParams;
 }
 
+async function loadBudgetFilter(userId: string, budgetId: string) {
+    try {
+        const detail = await getFinanceBudgetDetail(userId, budgetId, {
+            transactions_page: 1, transactions_page_size: 1, history_page: 1, history_page_size: 1,
+        });
+        return detail.budget;
+    } catch (error) {
+        if (isFinanceServiceError(error) && error.status === 404) notFound();
+        throw error;
+    }
+}
+
 export default async function FinanceTransactionsPage({
     searchParams,
 }: FinanceTransactionsPageProps) {
@@ -34,12 +49,15 @@ export default async function FinanceTransactionsPage({
         redirect('/finance/transactions');
     }
 
-    const transactions = await getFinanceTransactions(session.user.id, parsed.data);
+    const { budgetId, ...filters } = parsed.data;
+    const budget = budgetId ? await loadBudgetFilter(session.user.id, budgetId) : null;
+    const transactions = await getFinanceTransactions(session.user.id, filters);
 
     return (
         <FinanceTransactionsClient
             initialQuery={parsed.data.query || ''}
-            initialTransactions={transactions}
+            budgetName={budget?.name}
+            initialTransactions={budget ? filterBudgetTransactions(budget.configuration, transactions) : transactions}
         />
     );
 }

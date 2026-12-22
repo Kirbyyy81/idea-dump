@@ -41,6 +41,12 @@ beforeEach(() => {
 });
 
 describe('Finance transaction repository filters', () => {
+    it('reads saved balances by owner independently of the reporting month and day', async () => {
+        const summary = await getFinanceDashboard('user-1', '2026-09', '2026-09-17');
+        expect(database.rpc).toHaveBeenCalledWith('finance_source_balances', { p_user_id: 'user-1' });
+        expect(summary.source_balances).toEqual([]);
+    });
+
     it('filters only recent transactions by day while keeping monthly aggregation and tenant scope', async () => {
         await getFinanceDashboard('user-1', '2026-09', '2026-09-17');
         expect(database.rpc).toHaveBeenCalledWith('finance_budget_dashboard', { p_user_id: 'user-1', p_month: '2026-09' });
@@ -85,11 +91,12 @@ describe('Finance transaction repository filters', () => {
         });
     });
 
-    it.each(['income', 'expense', 'transfer'] as const)('applies the %s ledger filter before reading pages', async direction => {
+    it.each(['income', 'expense', 'transfer', 'non_transfer'] as const)('applies the %s ledger filter before reading pages', async direction => {
         await listFinanceTransactions('owner', { status: 'confirmed', sourceId: null, query: null, categoryId: null, date: null, dateFrom: null, dateTo: null, direction, uncategorised: false, pageSize: 500 });
         if (direction === 'transfer') expect(database.not).toHaveBeenCalledWith('transfer_id', 'is', null);
         else {
-            expect(database.eq).toHaveBeenCalledWith('direction', direction);
+            if (direction === 'non_transfer') expect(database.eq).not.toHaveBeenCalledWith('direction', expect.anything());
+            else expect(database.eq).toHaveBeenCalledWith('direction', direction);
             expect(database.is).toHaveBeenCalledWith('transfer_id', null);
         }
     });

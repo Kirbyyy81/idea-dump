@@ -63,6 +63,8 @@ db = await createFinanceTestDatabase(undefined, { beforeMigration: async (databa
     untouched = await manual(payload('expense', legacySource, { amount: 68 }), legacyOwner);
 } });
 try {
+    const balances = (user = owner) => q('select name, balance from public.finance_source_balances($1)', [user]);
+    assert.deepEqual(await balances(legacyOwner), [], 'migration leaves existing sources off');
     const legacyCategory = await categoryOf(legacyOut.id);
     assert.ok(legacyCategory);
     assert.equal(await categoryOf(legacyIn.id), legacyCategory);
@@ -82,6 +84,16 @@ try {
     await assert.rejects(link(first, second, false, other), /Complete/);
     const pair = await link(first, second, true);
     assert.ok(pair.id); assert.ok(pair.rule_id);
+    await db.exec('begin');
+    await q('update public.dim_finance_sources set balance_tracking_start_date=$1 where id=$2', [day, ryt]);
+    assert.deepEqual(await balances(), [{ name: 'Ryt', balance: '-100.00' }]);
+    await q('update public.dim_finance_sources set balance_tracking_start_date=$1 where id in ($2,$3)',
+        ['2026-11-20', tng, otherSource]);
+    assert.deepEqual(await balances(), [{ name: 'Ryt', balance: '-100.00' }, { name: 'TNG', balance: '0.00' }]);
+    assert.deepEqual(await balances(other), [{ name: 'Other', balance: '0.00' }]);
+    await q('update public.dim_finance_sources set balance_tracking_start_date=$1 where id=$2', [day, tng]);
+    assert.deepEqual(await balances(), [{ name: 'Ryt', balance: '-100.00' }, { name: 'TNG', balance: '100.00' }]);
+    await db.exec('rollback');
     const category = await scalar("select id as data from public.dim_finance_categories where user_id=$1 and name='Internal Transfer'", [owner]);
     assert.ok(category);
     assert.notEqual(category, legacyCategory);

@@ -33,7 +33,7 @@ test('budget rows keep padded hover targets, amounts and edit links at narrow wi
     await page.goto('/finance/budgets');
     await page.getByRole('heading', { name: 'Transactions', exact: true }).click();
     const row = page.locator('[data-finance-transaction-row="compact"]');
-    await expect(row).toHaveAttribute('href', '/finance/transactions/edit?id=transaction-1');
+    await expect(row).toHaveAttribute('href', '/finance/transactions/edit?id=transaction-1&date_from=2026-09-14&date_to=2026-09-20&direction=non_transfer');
     await expect(row).toContainText('-RM 999,999.99');
     await row.hover();
     await expect(row).toHaveCSS('padding-left', '12px');
@@ -61,14 +61,10 @@ test('review rows keep keyboard selection, duplicate warnings and candidate deta
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 });
 
-test('ledger double click opens editing while single click and selection stay on the ledger', async ({ page }) => {
+test('ledger double click opens editing while a single click stays on the ledger', async ({ page }) => {
     await page.goto('/finance/transactions');
     const row = page.locator('[data-finance-transaction-row="default"]').filter({ hasText: 'Trip cafe' });
     await row.getByText('Trip cafe', { exact: true }).click();
-    await expect(page).toHaveURL(/\/finance\/transactions$/);
-    await page.getByRole('button', { name: 'More transaction actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Tag transactions', exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Select transaction Trip cafe', exact: true }).dblclick();
     await expect(page).toHaveURL(/\/finance\/transactions$/);
     await row.getByText('Trip cafe', { exact: true }).dblclick();
     await expect(page).toHaveURL(`/finance/transactions/edit?id=${tagTransactions[0].id}`);
@@ -142,4 +138,70 @@ test('Enter in transaction notes validates and saves, and Shift+Enter adds a lin
     await notes.press('Enter');
     await expect(page).toHaveURL('/finance/transactions');
     expect(saved).toMatchObject({ id: transaction.id, amount: 15.5, notes: 'First line\nSecond line' });
+});
+
+test('editing restores the filtered ledger on Back, Cancel and Save', async ({ page }) => {
+    const entry = tagTransactions[0];
+    await page.route('**/api/finance/transactions', route => route.fulfill({ json: { data: entry } }));
+    const filters = new URLSearchParams({
+        tag_ids: entry.tags![0].id, tag_mode: 'include', date_from: '2026-09-01', date_to: '2026-09-30',
+        direction: 'expense', source_id: entry.source_id, uncategorised: 'true',
+    });
+    await page.goto('/finance/transactions?' + filters);
+    const search = page.getByPlaceholder('Search transactions');
+    await search.fill('Trip cafe');
+    filters.set('search', 'Trip cafe');
+    const checkLedger = async () => {
+        await expect(page).toHaveURL(url => url.pathname === '/finance/transactions'
+            && url.searchParams.size === filters.size && [...filters].every(([k, v]) => url.searchParams.get(k) === v));
+        await expect(search).toHaveValue('Trip cafe');
+        await expect(page.getByText('Daily cafe')).toHaveCount(0);
+    };
+    const edit = async () => {
+        await page.getByRole('button', { name: 'Actions for Trip cafe' }).click();
+        const actions = page.getByRole('group', { name: 'Actions for Trip cafe' });
+        const split = new URL((await actions.getByRole('link', { name: 'Split transaction' }).getAttribute('href'))!, page.url());
+        expect(split.searchParams.get('search')).toBe('Trip cafe');
+        await actions.getByRole('link', { name: 'Edit' }).click();
+    };
+    for (const name of ['Back to transactions', 'Cancel']) {
+        await edit();
+        await page.getByRole('link', { name, exact: true }).click();
+        await checkLedger();
+    }
+    await edit();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page).toHaveURL(url => url.pathname === '/finance/transactions');
+    await page.reload();
+    await checkLedger();
+    await page.getByText('Trip cafe', { exact: true }).dblclick();
+    await expect(page).toHaveURL(url => url.pathname === '/finance/transactions/edit'
+        && url.searchParams.get('id') === entry.id && [...filters].every(([k, v]) => url.searchParams.get(k) === v));
+});
+
+test('a one-time budget opens the full tagged ledger without expanding the preview', async ({ page }, info) => {
+    const detail = budgetDetailFixture();
+    const tag = tagTransactions[0].tags![0];
+    Object.assign(detail.budget.configuration, {
+        cycle_type: 'one_time', start_date: null, tags: [{ ...tag, original_id: tag.id }], tag_ids: [tag.id],
+    });
+    Object.assign(detail.budget.current_cycle!, { start_date: null, end_date: null });
+    detail.transactions.total = 105;
+    await page.addInitScript(detail => {
+        Object.assign(window, { budgetInitial: { list: { data: [detail.budget], page: 1, page_size: 20, total: 1 }, detail } });
+    }, detail);
+    await page.goto('/finance/budgets');
+    const link = page.getByRole('link', { name: 'View all transactions' });
+    await expect(link).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Transactions pagination' })).toBeHidden();
+    await link.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('budget-link.png'), scale: 'css' });
+    await link.click();
+    await expect(page).toHaveURL(url => url.pathname === '/finance/transactions'
+        && url.searchParams.get('tag_ids') === tag.id && url.searchParams.get('tag_mode') === 'include'
+        && url.searchParams.get('direction') === 'non_transfer' && !url.searchParams.has('date_from') && !url.searchParams.has('date_to'));
+    if (info.project.name === 'mobile') await page.getByRole('button', { name: /^Filters/ }).click();
+    await expect(page.getByRole('button', { name: 'Choose filter tags' })).toHaveText('Include · 1');
+    await expect(page.getByRole('combobox', { name: 'Ledger transaction type' })).toHaveText('Non-transfers');
+    await expect(page.getByRole('combobox', { name: 'Ledger period' })).toHaveText('All time');
 });

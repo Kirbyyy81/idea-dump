@@ -58,7 +58,7 @@
 
 ## Transaction tags
 
-- `tags.ts` owns server-side tag management and bulk assignment. `tagValues.ts` owns pure ID parsing and tag-filter URL contracts.
+- `tags.ts` owns server-side tag management. `tagValues.ts` owns pure ID parsing and tag-filter URL contracts.
 - Categories describe spending types; tags describe optional context. Tag-only changes must not teach category memory or repeat intake confirmation. Preserve missing versus empty tag lists on updates.
 - Filter before pagination with the tag RPC, using `EXISTS` to avoid duplicate totals. Keep archived tags on historical transactions and in filters, but reject new archived assignments.
 - Run `npm run test:finance-tags:db`, tag unit/browser suites and dashboard regressions after tag changes. Keep tag filtering on the Transactions page. The main dashboard ignores tag query parameters and does not propagate them in navigation or drill-down links. Budgets use their own saved tag filters and frozen totals.
@@ -75,6 +75,11 @@
 - Keep per-budget `excluded_tag_ids` outside filter grouping. Store them as `tag_exclude` selections with `excluded_tags` metadata. Any excluded allocation tag vetoes positive matching; omitted settings preserve selections and `[]` clears them. Reconcile exclusion-only budgets before tag or ledger writes, and never rewrite frozen snapshots. Include `finance_budget_tag_exclusions.test.sql` in both budget database runners.
 - One-time budgets have null start/end dates and no renewal. Count all matching confirmed transactions, append all active one-time cards in every dashboard month, and remove them when archived. Archive freezes the cumulative snapshot; restore resumes matching without a new date window. Hide pace markers for undated cycles.
 - Reconcile due tagged cycles under the Finance ledger lock before transaction or tag membership writes. Preserve frozen history and category-learning boundaries. Run `npm run test:finance-budget-tags:db` (included in `npm test`) plus the usual budget browser and independent-session database suites.
+
+## Source balances
+
+- Read saved totals through `finance_source_balances` on the dashboard. Keep tracked source updates in the same database transaction as the original payment change under the per-user ledger lock. Only enabling tracking or changing the start date should sum historical payments.
+- Include each eligible transfer leg and count split payments once. Match the card link to the source and its full tracking window through today in Kuala Lumpur. Validate with the transfer and split database runners and `tests/browser/finance-source-balances.spec.ts`.
 
 ## Internal transfers
 

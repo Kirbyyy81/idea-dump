@@ -7,7 +7,7 @@ import { AlertProvider } from '@/lib/contexts/AlertContext';
 import type { FinanceTransaction } from '@/lib/types';
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
 vi.mock('@/components/organisms/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/lib/finance/core/client', async (importOriginal) => ({
     ...await importOriginal<object>(), financeApiRequest: mocks.request,

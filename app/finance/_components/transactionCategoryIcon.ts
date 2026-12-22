@@ -6,6 +6,7 @@ export type FinanceLedgerCategoryIcon =
     | 'home'
     | 'income'
     | 'shopping'
+    | 'sports'
     | 'transport';
 
 const categoryIconKeywords: Array<{
@@ -23,6 +24,7 @@ const categoryIconKeywords: Array<{
 
 export function getFinanceLedgerCategoryIcon(categoryName: string | null | undefined) {
     const normalizedName = categoryName?.trim().toLocaleLowerCase('en') || '';
+    if (/\bsports?\b/.test(normalizedName)) return 'sports';
     return categoryIconKeywords.find(({ keywords }) => (
         keywords.some((keyword) => normalizedName.includes(keyword))
     ))?.icon || 'general';

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getFinanceBudgetDetail } from '@/lib/finance/budgets/service';
+import { budgetDetailFixture } from './fixtures/finance-budgets';
 import FinanceReviewPage from '@/app/finance/review/page';
 import FinanceTransactionsPage from '@/app/finance/transactions/page';
 import { FinanceReviewClient } from '@/app/finance/review/_components/FinanceReviewClient';
@@ -20,6 +22,7 @@ const {
     transactionService: vi.fn(),
 }));
 
+vi.mock('@/lib/finance/budgets/service', () => ({ getFinanceBudgetDetail: vi.fn() }));
 vi.mock('next/navigation', () => ({
     redirect: redirectTo,
 }));
@@ -75,6 +78,28 @@ describe('server-rendered Finance record pages', () => {
         expect(page.type).toBe(FinanceTransactionsClient);
         expect(page.props.initialTransactions).toEqual([{ id: 'transaction-1' }]);
         expect(page.props.initialQuery).toBe('Lunch');
+    });
+
+    it('matches the owner’s grouped budget across the full ledger, including exclusions', async () => {
+        const detail = budgetDetailFixture();
+        Object.assign(detail.budget.configuration, {
+            source_ids: [SOURCE_ID], category_ids: [CATEGORY_ID], tag_ids: [CANDIDATE_ONE],
+            filter_group: { dimensions: ['source', 'category'], logic: 'or' },
+            filter_logic: 'and', excluded_tag_ids: [CANDIDATE_TWO],
+        });
+        vi.mocked(getFinanceBudgetDetail).mockResolvedValueOnce(detail);
+        const tag = { id: CANDIDATE_ONE };
+        const match = { id: 'split-part', split_payment_id: 'payment', source_id: 'other', category_id: CATEGORY_ID, tags: [tag] };
+        transactionService.mockResolvedValueOnce([
+            match, { ...match, tags: [] }, { ...match, tags: [tag, { id: CANDIDATE_TWO }] }, { ...match, category_id: null },
+        ]);
+        const page = await FinanceTransactionsPage({
+            searchParams: Promise.resolve({ budget_id: detail.budget.id, direction: 'non_transfer' }),
+        });
+        expect(getFinanceBudgetDetail).toHaveBeenCalledWith('user-1', detail.budget.id, expect.anything());
+        expect(transactionService).toHaveBeenCalledWith('user-1', expect.objectContaining({ direction: 'non_transfer', status: 'confirmed' }));
+        expect(page.props.budgetName).toBe(detail.budget.name);
+        expect(page.props.initialTransactions).toEqual([match]);
     });
 
     it('redirects invalid ledger filters before querying transaction data', async () => {

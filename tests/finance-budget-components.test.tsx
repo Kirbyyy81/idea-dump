@@ -20,7 +20,10 @@ describe('budget controls and feedback', () => {
         expect(screen.queryByText('Budget RM 100.00')).toBeNull();
         expect(screen.getByText('Needs attention').className).toBe('sr-only');
         const transactions = screen.getByRole('heading', { name: 'Transactions' });
-        expect(transactions.closest('details')?.className).toBe('group mt-6');
+        expect(transactions.closest('details')?.open).toBe(false);
+        expect(screen.getByRole('link', { name: 'View all transactions' }).getAttribute('href')).toBe(
+            '/finance/transactions?date_from=2026-09-14&date_to=2026-09-20&direction=non_transfer'
+        );
         detail.budget.configuration.categories = [{ id: 'food', original_id: 'food', name: 'Food', is_archived: false }];
         rerender(<BudgetDetails {...props} />);
         expect(screen.getByText('Categories (Food)')).toBeTruthy();
@@ -132,6 +135,7 @@ describe('budget controls and feedback', () => {
         expect(within(history).queryByText('By source')).toBeNull();
         expect(within(history).queryAllByRole('link')).toHaveLength(0);
         expect(screen.queryByRole('heading', { name: 'Transactions' })).toBeNull();
+        expect(screen.queryByRole('link', { name: 'View all transactions' })).toBeNull();
         fireEvent.click(within(history).getByRole('button', { name: 'Next history page' }));
         expect(nextHistory).toHaveBeenCalledWith(2);
         rerender(<BudgetDetails {...props} loadError="Could not load budgets" />);

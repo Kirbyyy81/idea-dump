@@ -540,6 +540,7 @@ export interface FinanceReferenceData {
 }
 
 export interface FinanceSourceDetail extends FinanceReferenceOption {
+    balance_tracking_start_date: string | null;
     filename_aliases: string[];
     ocr_aliases: string[];
     is_archived: boolean;
@@ -674,7 +675,16 @@ export interface FinanceSplitTransactionEdit {
     split: FinanceTransactionSplit;
 }
 
+export interface FinanceSourceBalance {
+    source_id: string;
+    name: string;
+    start_date: string;
+    as_of: string;
+    balance: string;
+}
+
 export interface FinanceDashboardSummary {
+    source_balances?: FinanceSourceBalance[];
     budget_cycles?: FinanceDashboardBudget[];
     total_expense: number;
     total_income: number;

@@ -14,7 +14,8 @@ import {
     NextDoodleIcon,
     PreviousDoodleIcon,
 } from '@/components/atoms/DoodleIcons';
-import { FinanceDashboardSummary } from '@/lib/types';
+import { formatBudgetMoney } from '@/lib/finance/budgets/calculations';
+import { FinanceDashboardSummary, FinanceSourceBalance } from '@/lib/types';
 import { shiftFinanceMonth } from '@/lib/finance/core/values';
 import { daysInMonth } from '@/shared/date';
 import { formatCurrencyMYR } from '@/lib/utils';
@@ -22,6 +23,33 @@ import { financeTransactionsHref } from '@/lib/finance/transactions/filters';
 import { BudgetCycleProgress } from '@/app/finance/budgets/_components/BudgetProgress';
 
 const CHART_COLORS = ['#e76f51', '#2a9d8f', '#457b9d', '#e9c46a', '#8d6e63', '#6d597a'];
+
+function SourceBalanceCards({ balances }: { balances: FinanceSourceBalance[] }) {
+    if (!balances.length) return null;
+    return (
+        <section aria-labelledby="source-balances-heading" className="min-w-0 lg:col-span-2">
+            <h2 id="source-balances-heading" className="mb-3 text-base font-bold">Balances today</h2>
+            <ul className="grid gap-3 md:grid-cols-3">
+                {balances.map(({ source_id, name, start_date, as_of, balance }) => (
+                    <li key={source_id} className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border-default bg-bg-surface p-4">
+                        <h3 className="w-full break-words font-semibold">{name}</h3>
+                        <p className="mb-auto w-full break-all text-lg font-bold">{formatBudgetMoney(balance)}</p>
+                        {start_date <= as_of ? (
+                            <Link className="btn-secondary" aria-label={`View transactions for ${name}`}
+                                href={financeTransactionsHref({ sourceId: source_id, dateFrom: start_date, dateTo: as_of })}>
+                                View transactions
+                            </Link>
+                        ) : (
+                            <Button variant="secondary" disabled aria-label={`View transactions for ${name}`}>
+                                View transactions
+                            </Button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
 
 interface FinanceDashboardClientProps {
     month: string;
@@ -101,6 +129,7 @@ export function FinanceDashboardClient({ month, today, selectedDate = null, summ
                 </section>
 
                 <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
+                    <SourceBalanceCards balances={summary.source_balances ?? []} />
                     <section aria-labelledby="budget-cycles-heading" className="lg:col-span-2">
                         <div className="mb-3 flex items-center justify-between gap-3"><h2 id="budget-cycles-heading" className="text-base font-bold">{month === today.slice(0, 7) ? 'Active budgets' : 'Budget cycles'}</h2>
                             <Link href="/finance/budgets" className="text-sm font-medium underline underline-offset-4">View budgets</Link></div>
@@ -151,9 +180,8 @@ export function FinanceDashboardClient({ month, today, selectedDate = null, summ
                         merchant={transaction.merchant}
                         sourceName={transaction.finance_source?.name}
                         date={transaction.transaction_date}
-                        transferLabel={transaction.transfer_id ? transaction.transfer
-                    ? `Internal transfer · ${transaction.transfer.outgoing_source.name} → ${transaction.transfer.incoming_source.name}` : 'Internal transfer' : null}
-                direction={transaction.direction}
+                        isTransfer={Boolean(transaction.transfer_id)}
+                        direction={transaction.direction}
                         formattedAmount={formatCurrencyMYR(transaction.amount)}
                     />
                 </li>)}{!summary.recent_transactions.length && <li className="py-10 text-center text-sm text-text-muted">{selectedDate ? 'No transactions for this day.' : 'No transactions this month.'}</li>}</ul>}</section>
