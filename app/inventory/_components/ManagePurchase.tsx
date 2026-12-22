@@ -34,7 +34,7 @@ export function MergePurchaseForm({ purchase, data, canLinkFinance, busy, error,
     const source = candidates.find((receipt) => receipt.id === sourceId);
     const items = data.purchases.filter((item) => item.receipt_id === purchase.id || item.receipt_id === sourceId);
     const lineCount = items.length;
-    const conflict = source && (['store_name', 'order_reference', 'notes', 'finance_transaction_id'] as const)
+    const conflict = source && (['bundle_title', 'store_name', 'order_reference', 'notes', 'finance_transaction_id'] as const)
         .some((field) => purchase[field] && source[field] && purchase[field] !== source[field]);
     const needsFinance = !canLinkFinance && Boolean(purchase.finance_transaction_id || source?.finance_transaction_id);
     const options = candidates.map((receipt) => {
@@ -44,7 +44,7 @@ export function MergePurchaseForm({ purchase, data, canLinkFinance, busy, error,
         return {
             value: receipt.id,
             label: [
-                receipt.order_reference, receipt.store_name, firstItem.snapshot.product_name,
+                receipt.bundle_title, receipt.order_reference, receipt.store_name, firstItem.snapshot.product_name,
                 firstItem.snapshot.variant_label, `${receiptItems.length} ${receiptItems.length === 1 ? 'line' : 'lines'}`,
                 receiptItems.every((item) => item.total_paid !== null) ? money(total) : null,
             ].filter(Boolean).join(' · '),
@@ -66,7 +66,11 @@ export function MergePurchaseForm({ purchase, data, canLinkFinance, busy, error,
             ? <Select label="Purchase to merge into this receipt" value={sourceId} onChange={setSourceId} options={options} disabled={busy} placeholder="Select a purchase" />
             : <p className="text-sm text-text-secondary">No other receipts have the same date and stock source.</p>}
         {source && <p className="text-sm text-text-secondary">{lineCount} lines in the merged receipt.</p>}
-        {conflict && <p className="text-sm text-error" role="alert">Resolve the conflicting order details or Finance links before merging.</p>}
+        {conflict && <p className="text-sm text-error" role="alert">
+            {purchase.bundle_title && source.bundle_title && purchase.bundle_title !== source.bundle_title
+                ? 'Clear one bundle title or make both titles match before merging.'
+                : 'Resolve the conflicting order details or Finance links before merging.'}
+        </p>}
         {needsFinance && <p className="text-sm text-error" role="alert">Finance access is required to merge receipts linked to an expense.</p>}
         {lineCount > 50 && <p className="text-sm text-error" role="alert">A merged purchase can have up to 50 lines.</p>}
         <div className="flex flex-wrap justify-end gap-2">

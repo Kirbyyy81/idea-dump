@@ -56,7 +56,7 @@ export function ReceiveCart({ data, save, onCancel, onSaved, initialProductId }:
             <div className="grid gap-4 sm:grid-cols-2"><Select label="Stock source" value={kind} options={[{ value: 'purchase', label: 'New purchase' }, { value: 'existing', label: 'Existing stock' }]} onChange={(value) => {
                 setKind(value as typeof kind); if (value === 'purchase') { setPurchasedOn(purchasedOn || inventoryToday()); setLines(lines.map((line) => ({ ...line, in_use_quantity: 0, started_on: null }))); }
             }} /><InventoryDate label="Purchase date" value={purchasedOn} onChange={setPurchasedOn} optional={kind === 'existing'} /></div>
-            <PurchaseOrderFields details={order} onChange={setOrder} />
+            <PurchaseOrderFields details={order} onChange={setOrder} isBundle={lines.length > 1} />
             <div className="space-y-3 rounded-md border border-border-default bg-bg-subtle p-3">
                 <Select id={productControlId} label="Product" value={productId} options={data.products.map((product) => ({ value: product.id, label: product.name }))} onChange={(value) => { setProductId(value); setVariantId(''); }} placeholder="Select a product" />
                 {selectedProduct && <Select label="Size or pack" value={selectedVariant?.id ?? ''} options={variants.map((variant) => ({ value: variant.id, label: variantLabel(variant, selectedProduct.unit) }))} onChange={setVariantId} />}

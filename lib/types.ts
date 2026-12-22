@@ -1682,6 +1682,7 @@ export interface InventorySnapshot {
     sheets_per_item: number | null;
 }
 export interface InventoryOrderDetails {
+    bundle_title?: string | null;
     store_name?: string | null;
     order_reference?: string | null;
     notes?: string | null;

@@ -17,6 +17,15 @@ describe('Inventory validation', () => {
         expect(parseInventoryMutation({ action: 'edit_purchase', payload: purchaseEdit }).payload).toEqual(purchaseEdit);
         expect(parseInventoryMutation({ action: 'edit_purchase', payload: { ...purchaseEdit, kind: 'existing', purchased_on: null, lines: [{ ...purchaseEdit.lines[0], total_paid: null }] } }).action).toBe('edit_purchase');
     });
+    it('trims receipt titles and allows clearing them on edit', () => {
+        const payload = { kind: 'purchase', purchased_on: '2026-01-01', lines: [line], bundle_title: '  Travel set  ' };
+        expect(parseInventoryMutation({ action: 'receive', payload }).payload).toMatchObject({ bundle_title: 'Travel set' });
+        expect(parseInventoryMutation({ action: 'edit_purchase', payload: { ...purchaseEdit, bundle_title: '  ' } }).payload)
+            .toMatchObject({ bundle_title: null });
+        for (const bundle_title of [123, 'a'.repeat(121)]) {
+            expect(() => parseInventoryMutation({ action: 'receive', payload: { ...payload, bundle_title } })).toThrow('Bundle title');
+        }
+    });
     it('accepts an explicit Finance link only as a valid ID', () => {
         expect(parseInventoryMutation({ action: 'edit_purchase', payload: { ...purchaseEdit, finance_transaction_id: id.purchase } }).payload).toMatchObject({ finance_transaction_id: id.purchase });
         for (const value of [null, '', 'invalid']) expect(() => parseInventoryMutation({ action: 'edit_purchase', payload: { ...purchaseEdit, finance_transaction_id: value } })).toThrow();

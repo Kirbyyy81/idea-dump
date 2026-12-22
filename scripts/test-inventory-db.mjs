@@ -108,13 +108,15 @@ try {
     assert.equal((await db.query("select to_regclass('public.inventory_batches') as id")).rows[0].id, null);
     assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosrc like '%inventory_batches%'")).rows[0].n, 0);
     await db.exec(await file('supabase/migrations/20261129171052_inventory_receipt_management.sql'));
+    await db.exec(await file('supabase/migrations/20261221075303_inventory_bundle_title.sql'));
     assert.deepEqual(await snapshot(upgradeOwner), beforeMerge, 'receipt metadata upgrade preserves the legacy projection');
     assert.deepEqual((await db.query("select proname,proacl,proconfig,prosecdef,proowner from pg_proc where proname in ('inventory_read','inventory_mutate') order by proname")).rows, contractBefore, 'receipt management preserves existing RPC permissions');
     assert.ok((await db.query('select public.inventory_read_items($1) as data', [upgradeOwner])).rows[0].data.purchases
-        .every(item => item.store_name === null && item.order_reference === null && item.notes === null));
-    const canonicalReceipt = await mutation('receive', { ...repeatedReceipt, lines: [repeatedReceipt.lines[0], repeatedReceipt.lines[0]] }, upgradeOwner);
+        .every(item => item.bundle_title === null && item.store_name === null && item.order_reference === null && item.notes === null));
+    const canonicalReceipt = await mutation('receive', { ...repeatedReceipt, bundle_title: '  Winter set  ', lines: [repeatedReceipt.lines[0], repeatedReceipt.lines[0]] }, upgradeOwner);
     const canonicalItems = (await db.query('select public.inventory_read_items($1) as data', [upgradeOwner])).rows[0].data.purchases.filter((item) => item.receipt_id === canonicalReceipt.id);
     assert.equal(canonicalItems.length, 2, 'multi-item carts share a receipt ID without a receipt table');
+    assert.ok(canonicalItems.every(item => item.bundle_title === 'Winter set'));
     const canonicalUsage = await mutation('start', { purchase_id: canonicalItems[0].id, started_on: '2026-01-02' }, upgradeOwner);
     const canonicalEdit = { receipt_id: canonicalReceipt.id, revision: 1, kind: 'purchase', purchased_on: '2026-01-01', lines: canonicalItems.map((item) => ({ purchase_id: item.id, quantity: 3, total_paid: 15 })) };
     await mutation('edit_purchase', canonicalEdit, upgradeOwner);
@@ -283,9 +285,14 @@ try {
     const productRevision = (await readItems()).products.find(item => item.id === productId).revision;
     const paidLine = { variant_id: variantId, product_revision: productRevision, quantity: 2, price: 24, price_mode: 'total', in_use_quantity: 0, started_on: null };
     const paidCart = { kind: 'purchase', purchased_on: '2026-01-01', lines: [paidLine], store_name: ' Shopee ', order_reference: 'Order 123' };
-    const freeCart = { kind: 'purchase', purchased_on: paidCart.purchased_on, lines: [{ ...paidLine, quantity: 1, price: 0 }], notes: 'Free sample' };
+    const freeCart = { kind: 'purchase', purchased_on: paidCart.purchased_on, lines: [{ ...paidLine, quantity: 1, price: 0 }], notes: 'Free sample', bundle_title: 'Care set' };
+    await rejects(() => mutation('receive', { ...paidCart, bundle_title: 7 }), '22023');
+    await rejects(() => mutation('receive', { ...paidCart, bundle_title: 'x'.repeat(121) }), '23514');
+    const otherTitle = await mutation('receive', { ...paidCart, bundle_title: 'Another set' });
     const paid = await mutation('receive', paidCart);
     const free = await mutation('receive', freeCart);
+    await rejects(() => mutation('merge_purchases', { receipt_id: otherTitle.id, revision: 1,
+        source_receipt_id: free.id, source_revision: 1 }), 'IV003');
     const differentOrder = await mutation('receive', { ...paidCart, order_reference: 'Order 456' });
     const differentDate = await mutation('receive', { ...paidCart, purchased_on: '2026-01-02' });
     const paidItem = (await readItems()).purchases.find(item => item.receipt_id === paid.id);
@@ -310,15 +317,16 @@ try {
     for (const item of groupedItems) {
         const original = preGroup.purchases.find(before => before.id === item.id);
         assert.deepEqual(item, { ...original, receipt_id: paid.id, receipt_created_at: paidItem.receipt_created_at,
-            revision: 2, finance_transaction_id: ownExpense, store_name: 'Shopee', order_reference: 'Order 123', notes: 'Free sample' });
+            revision: 2, finance_transaction_id: ownExpense, bundle_title: 'Care set', store_name: 'Shopee', order_reference: 'Order 123', notes: 'Free sample' });
     }
     const receiptEdit = { receipt_id: paid.id, revision: 2, kind: 'purchase', purchased_on: paidCart.purchased_on,
         lines: groupedItems.map(item => ({ purchase_id: item.id, quantity: item.purchased_quantity, total_paid: item.total_paid })) };
     await mutation('edit_purchase', receiptEdit);
-    assert.ok((await readItems()).purchases.filter(item => item.receipt_id === paid.id).every(item => item.notes === 'Free sample'));
-    await mutation('edit_purchase', { ...receiptEdit, revision: 3, order_reference: null, notes: ' Corrected note ' });
     assert.ok((await readItems()).purchases.filter(item => item.receipt_id === paid.id)
-        .every(item => item.order_reference === null && item.notes === 'Corrected note' && item.store_name === 'Shopee'));
+        .every(item => item.bundle_title === 'Care set' && item.notes === 'Free sample'));
+    await mutation('edit_purchase', { ...receiptEdit, revision: 3, bundle_title: '   ', order_reference: null, notes: ' Corrected note ' });
+    assert.ok((await readItems()).purchases.filter(item => item.receipt_id === paid.id)
+        .every(item => item.bundle_title === null && item.order_reference === null && item.notes === 'Corrected note' && item.store_name === 'Shopee'));
     await rejects(() => mutation('delete_purchase', { receipt_id: paid.id, revision: 3 }), '40001');
     await rejects(() => mutation('delete_purchase', { receipt_id: paid.id, revision: 4 }), 'IV001');
     await rejects(() => mutation('delete_purchase', { receipt_id: differentOrder.id, revision: 1 }, other), 'P0002');

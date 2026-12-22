@@ -209,7 +209,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 </div>}
             </>}
             {(view === 'purchases' || view === 'usage') && <div className="flex flex-wrap items-end gap-3">
-                {view === 'purchases' && <Input label="Search purchases" placeholder="Item, store, or order reference" value={purchaseSearch}
+                {view === 'purchases' && <Input label="Search purchases" placeholder="Title, item, store or order reference" value={purchaseSearch}
                     onValueChange={setPurchaseSearch} containerClassName="w-full min-w-0 sm:flex-1 sm:basis-64" />}
                 <Select label="Product" value={productId ?? ''} options={[{ value: '', label: 'All products' }, ...data.products.map((product) => ({ value: product.id, label: product.name }))]}
                     onChange={(id) => updateHistoryFilter('product', id)} className="w-full sm:w-72" />

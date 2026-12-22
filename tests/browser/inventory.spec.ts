@@ -44,6 +44,7 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
                     purchased_quantity: line.quantity, original_units: line.quantity * variant.pack_quantity,
                     unopened_units: line.quantity * variant.pack_quantity - line.in_use_quantity,
                     total_paid: line.price === null ? null : line.price * (line.price_mode === 'unit' ? line.quantity : 1),
+                    bundle_title: command.payload.bundle_title?.trim() || null,
                     store_name: command.payload.store_name ?? null, order_reference: command.payload.order_reference ?? null,
                     notes: command.payload.notes ?? null,
                     snapshot: { product_name: product.name, variant_label: variant.label, unit: product.unit, item_label: product.item_label,
@@ -66,7 +67,7 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
             for (const item of items) {
                 Object.assign(item, { kind: command.payload.kind, purchased_on: command.payload.purchased_on, revision: item.revision + 1 });
                 if (command.payload.finance_transaction_id !== undefined) item.finance_transaction_id = command.payload.finance_transaction_id;
-                for (const field of ['store_name', 'order_reference', 'notes'] as const) {
+                for (const field of ['bundle_title', 'store_name', 'order_reference', 'notes'] as const) {
                     const value = command.payload[field];
                     if (value !== undefined) item[field] = value?.trim() || null;
                 }
@@ -82,6 +83,7 @@ async function setup(page: Page, initial: InventoryData = structuredClone(invent
             const source = data.purchases.find(item => item.receipt_id === source_receipt_id)!;
             const details = {
                 receipt_id, receipt_created_at: target.receipt_created_at, revision: revision + 1,
+                bundle_title: target.bundle_title ?? source.bundle_title,
                 store_name: target.store_name ?? source.store_name, order_reference: target.order_reference ?? source.order_reference,
                 notes: target.notes ?? source.notes, finance_transaction_id: target.finance_transaction_id ?? source.finance_transaction_id,
             };
@@ -142,6 +144,7 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
     await choose(page, 'Product', 'Tissues');
     await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
     let line = page.getByRole('region', { name: 'Cart item 1' });
+    await expect(page.getByLabel('Bundle title')).toBeHidden();
     await line.getByLabel('Quantity purchased').fill('2');
     await line.getByLabel('Price (RM)', { exact: true }).fill('15');
     const priceBounds = await line.getByLabel('Price (RM)', { exact: true }).boundingBox();
@@ -155,6 +158,8 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
     await choose(page, 'Product', 'Dove Shampoo');
     await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
     line = page.getByRole('region', { name: 'Cart item 2' });
+    await expect(page.getByLabel('Bundle title')).toHaveJSProperty('required', false);
+    await page.getByLabel('Bundle title').fill('Weekend essentials');
     await line.getByLabel('Price (RM)', { exact: true }).fill('18');
     state.failNext();
     await page.getByRole('button', { name: 'Add to shelf', exact: true }).click();
@@ -168,7 +173,32 @@ test('receives a multi-item cart and allows retry after a reported failure', asy
     expect(state.commands).toHaveLength(2);
     expect(state.commands[0]).toEqual(state.commands[1]);
     expect(state.commands[0]).not.toHaveProperty('request_id');
-    expect(state.commands[0]).toMatchObject({ action: 'receive', payload: { kind: 'purchase', lines: [{ quantity: 2, price: 15 }, { quantity: 1, price: 18 }] } });
+    expect(state.commands[0]).toMatchObject({ action: 'receive', payload: { kind: 'purchase', bundle_title: 'Weekend essentials', lines: [{ quantity: 2, price: 15 }, { quantity: 1, price: 18 }] } });
+    await page.goto('/inventory/purchases');
+    const search = page.getByLabel('Search purchases', { exact: true });
+    await search.fill('weekend');
+    const receipt = page.getByRole('button', { name: /^Purchase · .*Weekend essentials/ });
+    await expect(receipt).toBeVisible();
+    await expect(receipt).not.toContainText('Tissues');
+    await search.fill('tissues');
+    await expect(receipt).toContainText('Tissues');
+});
+test('names an existing bundle and restores the product preview when cleared', async ({ page }) => {
+    await setup(page);
+    await page.goto('/inventory/purchases');
+    const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
+    const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
+    const title = editor.getByLabel('Bundle title');
+    const save = editor.getByRole('button', { name: 'Save purchase', exact: true });
+    await receipt.dblclick();
+    await title.fill('October restock');
+    await save.click();
+    await expect(receipt).toContainText('October restock');
+    await receipt.dblclick();
+    await expect(title).toHaveValue('October restock');
+    await title.clear();
+    await save.click();
+    await expect(receipt).toContainText('Dove Shampoo, Tissues');
 });
 test('creates a product from the receiving cart and adds existing opened stock', async ({ page }) => {
     const { commands } = await setup(page);
@@ -269,7 +299,7 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     const { commands } = await setup(page);
     await page.getByRole('link', { name: 'Purchases', exact: true }).click();
     const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
-    const tissues = page.getByText('Tissues · Five boxes', { exact: true });
+    const tissues = page.getByText('Tissues · 2 × Five boxes', { exact: true });
     const editor = page.getByRole('dialog', { name: 'Edit purchase', exact: true });
 
     await expect(receipt).toHaveAttribute('aria-expanded', 'false');
@@ -281,6 +311,10 @@ test('expands purchase receipts and opens the editor on double-click', async ({ 
     await receipt.click();
     await expect(receipt).toHaveAttribute('aria-expanded', 'true');
     await expect(tissues).toBeVisible();
+    await expect(page.getByText('10 boxes · 100 sheets each', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dove Shampoo · 3 × 500 ml bottle', { exact: true })).toBeVisible();
+    await expect(page.getByText('1,500 ml', { exact: true })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: /purchased ×|\/ item|\/ 100 ml/ })).toHaveCount(0);
     await expect(editor).toHaveCount(0);
 
     await receipt.dblclick();
@@ -351,8 +385,8 @@ test('filters purchases by a calendar day and product and restores all dates whe
     await expect(dateFilter).toHaveText('01 Oct 2026');
     await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Tissues');
     await receipt.click();
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toBeVisible();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toHaveCount(0);
 
     await dateFilter.click();
     await calendar.getByRole('button', { name: 'Friday, 2 October 2026', exact: true }).click();
@@ -707,7 +741,7 @@ test('product More menu requires confirmation, supports cancellation and deletes
     await page.goto('/inventory/purchases');
     await page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ }).click();
     await expect(page.getByText(/^Dove Shampoo ·/)).toHaveCount(0);
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toBeVisible();
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toBeVisible();
     await page.goto('/inventory/usage');
     await expect(page.getByText('No usage recorded yet.', { exact: true })).toBeVisible();
     await expect(page.getByText(/^Dove Shampoo ·/)).toHaveCount(0);
@@ -810,66 +844,95 @@ test('unavailable reference does not silently choose another purchase', async ({
     await expect(page.getByRole('status')).toHaveText('The selected purchase is unavailable. Choose another reference.');
 });
 
-test('price checker compares products, quantities and manual bundle totals without saving stock', async ({ page }, info) => {
+test('price checker searches and compares saved variants, samples and manual totals on one page', async ({ page }, info) => {
     const fixture = structuredClone(inventoryFixture);
-    fixture.variants[0] = { ...fixture.variants[0], label: '70 ml bottle', size: 70 };
+    fixture.variants[0] = { ...fixture.variants[0], label: 'Bottle', size: 1000 };
+    fixture.variants[1] = { ...fixture.variants[1], label: 'Refill', size: 900 };
     const { commands } = await setup(page, fixture);
     await page.getByRole('link', { name: 'Price checker', exact: true }).click();
     await expect(page).toHaveURL(/\/inventory\/price-check$/);
-    const checking = page.getByText('Checking', { exact: true }).locator('..');
-    await expect(page.getByLabel('Total volume (ml)')).toHaveValue('70');
-    await page.getByLabel('Quantity of packs / items').fill('2');
-    await expect(page.getByLabel('Total volume (ml)')).toHaveValue('140');
-    await page.getByLabel('Total price (RM)').fill('70');
-    await expect(checking).toContainText(/RM\s*50\.00/);
-    await page.getByLabel('Quantity of packs / items').fill('1');
-    await page.getByLabel('Total volume (ml)').fill('76');
-    await page.getByLabel('Total price (RM)').fill('38');
-    await expect(checking).toContainText(/RM\s*50\.00/);
-    await page.getByLabel('Quantity of packs / items').fill('3');
-    await expect(page.getByLabel('Total volume (ml)')).toHaveValue('76');
-    await expect(checking).toContainText(/RM\s*50\.00/);
+    await page.getByLabel('Search products').fill('dov');
+    await expect(page.getByRole('button', { name: 'Tissues' })).toHaveCount(0);
+    await page.getByLabel('Search products').press('Enter');
+    await page.getByLabel('Total price after discounts').fill('8');
+    await expect(page.getByText(/RM\s*0\.80 per 100 ml/)).toBeVisible();
+    await page.getByRole('button', { name: 'Add product', exact: true }).click();
+    await expect(page.getByText(/for 1,900 ml/)).toBeVisible();
+    await expect(page.getByText(/RM\s*0\.42 per 100 ml/)).toBeVisible();
+    await page.getByRole('button', { name: 'Add free amount' }).click();
+    await page.getByLabel('Free amount (ml)').fill('100');
+    await expect(page.getByText(/for 2,000 ml/)).toBeVisible();
+    await expect(page.getByText(/RM\s*0\.40 per 100 ml/)).toBeVisible();
+    await expect(page.getByText('Last paid')).toBeHidden();
+    await page.getByText('Price history', { exact: true }).click();
+    await expect(page.getByText('Last paid')).toBeVisible();
+    await expect(page.getByText('Lowest', { exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('inventory-bundle-checker.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Use product size and quantity', exact: true }).click();
-    await expect(page.getByLabel('Total volume (ml)')).toHaveValue('210');
-    await choose(page, 'Compare size or pack', '250 ml bottle (250 ml)');
-    await expect(page.getByLabel('Total volume (ml)')).toHaveValue('750');
-    await choose(page, 'Product', 'Tissues');
-    await expect(page.getByLabel('Total items')).toHaveValue('5');
-    await page.getByLabel('Total price (RM)').fill('15');
-    await expect(checking).toContainText(/RM\s*3\.00/);
-    await expect(page.getByText('Prices per item (100 sheets each)', { exact: true })).toBeVisible();
-    expect(commands).toHaveLength(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Enter total amount' }).click();
+    await expect(page.getByLabel('Quantity')).toHaveCount(0);
+    await page.getByLabel('Total volume (ml)').fill('900');
+    await expect(page.getByText(/RM\s*0\.89 per 100 ml/)).toBeVisible();
+    await page.getByRole('button', { name: 'Saved variants' }).click();
+    await expect(page.getByText(/for 2,000 ml/)).toBeVisible();
+    await page.getByRole('button', { name: 'Remove free amount' }).click();
+    await page.getByRole('button', { name: 'Remove Bottle', exact: true }).click();
+    await page.getByLabel('Quantity').fill('2');
+    await expect(page.getByText(/for 1,800 ml/)).toBeVisible();
+    await choose(page, 'Variant', 'Bottle (1000 ml)');
+    await expect(page.getByText(/for 2,000 ml/)).toBeVisible();
+    await page.getByRole('button', { name: 'Product', exact: true }).click();
+    await page.getByRole('button', { name: 'Tissues', exact: true }).click();
+    await expect(page.getByLabel('Total price after discounts')).toHaveValue('');
+    await page.getByLabel('Total price after discounts').fill('15');
+    await expect(page.getByText(/for 5 boxes/)).toBeVisible();
+    await expect(page.getByText('100 sheets each', { exact: true })).toBeVisible();
+    await expect(page.getByText('The same as your usual price.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add product', exact: true })).toHaveCount(0);
+    expect(commands).toHaveLength(0);
 });
 
 test('manual checker rejects missing and nonpositive totals while keeping free samples valid', async ({ page }) => {
     const { commands } = await setup(page);
     await page.getByRole('link', { name: 'Price checker', exact: true }).click();
-    await choose(page, 'Product', 'Enter manually');
-    const checking = page.getByText('Checking', { exact: true }).locator('..');
-    await page.getByLabel('Total price (RM)').fill('38');
-    await expect(checking).toContainText('Unavailable');
+    await page.getByRole('button', { name: 'Check without a saved product' }).click();
+    const result = page.getByText(/RM\s*[\d,.]+ per (100 ml|100 g|item)/);
+    const price = page.getByLabel('Total price after discounts');
+    await price.fill('38');
+    await expect(result).toHaveCount(0);
     await expect(page.getByText('Enter a total greater than zero.', { exact: true })).toBeVisible();
     for (const total of ['0', '-1', '']) {
         await page.getByLabel('Total volume (ml)').fill(total);
-        await expect(checking).toContainText('Unavailable');
+        await expect(result).toHaveCount(0);
     }
     await page.getByLabel('Total volume (ml)').fill('76');
-    await expect(checking).toContainText(/RM\s*50\.00/);
-    await page.getByLabel('Total price (RM)').fill('0');
-    await expect(checking).toContainText(/RM\s*0\.00/);
-    await page.getByLabel('Total price (RM)').fill('');
-    await expect(checking).toContainText('Unavailable');
-    await page.getByLabel('Total price (RM)').fill('-1');
-    await expect(checking).toContainText('Unavailable');
+    await expect(result).toContainText(/RM\s*50\.00/);
+    await price.fill('0');
+    await expect(result).toContainText(/RM\s*0\.00/);
+    await price.fill('');
+    await expect(result).toHaveCount(0);
+    await price.fill('-1');
+    await expect(result).toHaveCount(0);
     await choose(page, 'Unit', 'Items');
     await page.getByLabel('Total items').fill('1.5');
-    await page.getByLabel('Total price (RM)').fill('10');
-    await expect(checking).toContainText('Unavailable');
+    await price.fill('10');
+    await expect(result).toHaveCount(0);
+    await choose(page, 'Unit', 'Grams (g)');
+    await page.getByLabel('Total weight (g)').fill('500');
+    await expect(result).toContainText(/RM\s*2\.00 per 100 g/);
     expect(commands).toHaveLength(0);
+});
+
+test('price checker opens from a product and returns to its details', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: 'Tissues', exact: true }).click();
+    const detail = page.getByRole('dialog', { name: 'Tissues', exact: true });
+    await detail.getByRole('link', { name: 'Price checker' }).click();
+    await expect(page).toHaveURL('/inventory/price-check?product=' + id.tissues);
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Price checker', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Product', exact: true })).toHaveText('Tissues');
+    await page.getByRole('link', { name: 'Back to product' }).click();
+    await expect(detail).toBeVisible();
 });
 
 test('product history keeps context on refresh, Back, return and Close', async ({ page }, info) => {
@@ -881,8 +944,8 @@ test('product history keeps context on refresh, Back, return and Close', async (
     await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Dove Shampoo');
     const receipt = page.getByRole('button', { name: /^Purchase · 1 Oct 2026/ });
     await receipt.click();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toBeVisible();
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toBeVisible();
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Purchase actions', exact: true })).toHaveCount(2);
     await page.reload();
     await expect(page.getByRole('combobox', { name: 'Product', exact: true })).toHaveText('Dove Shampoo');
@@ -903,12 +966,12 @@ test('product history keeps context on refresh, Back, return and Close', async (
     await page.getByRole('link', { name: 'Purchases', exact: true }).click();
     await choose(page, 'Product', 'Tissues');
     await receipt.click();
-    await expect(page.getByText('Tissues · Five boxes', { exact: true })).toBeVisible();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Tissues · 2 × Five boxes', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toHaveCount(0);
     await choose(page, 'Product', 'All products');
     await expect(page).toHaveURL(/\/inventory\/purchases$/);
     await receipt.click();
     await page.getByRole('button', { name: /^Purchase · 1 Aug 2026/ }).click();
-    await expect(page.getByText('Dove Shampoo · 500 ml bottle', { exact: true })).toHaveCount(2);
+    await expect(page.getByText(/^Dove Shampoo · \d+ × 500 ml bottle$/)).toHaveCount(2);
     expect(commands).toHaveLength(0);
 });

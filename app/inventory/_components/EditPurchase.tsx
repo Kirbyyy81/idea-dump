@@ -23,6 +23,7 @@ export function EditPurchase({ purchase, data, save, onClose, expense, canLinkFi
     const [kind, setKind] = useState(purchase.kind);
     const [purchasedOn, setPurchasedOn] = useState(purchase.purchased_on ?? '');
     const [order, setOrder] = useState<InventoryOrderDetails>(() => ({
+        bundle_title: purchase.bundle_title ?? null,
         store_name: purchase.store_name ?? null, order_reference: purchase.order_reference ?? null, notes: purchase.notes ?? null,
     }));
     const [lines, setLines] = useState(items.map((item) => ({ purchase_id: item.id, quantity: item.purchased_quantity, total_paid: expense && items.length === 1 ? Number(expense.amount) : item.total_paid })));
@@ -31,7 +32,7 @@ export function EditPurchase({ purchase, data, save, onClose, expense, canLinkFi
     const { busy, error, run } = useInventoryAction(save);
     const invalidStock = lines.some((line, index) => items[index].unopened_units + line.quantity * items[index].snapshot.pack_quantity - items[index].original_units < 0);
     const hasChanges = kind !== purchase.kind || purchasedOn !== (purchase.purchased_on ?? '')
-        || (['store_name', 'order_reference', 'notes'] as const).some(field => (order[field]?.trim() || null) !== (purchase[field] ?? null))
+        || (['bundle_title', 'store_name', 'order_reference', 'notes'] as const).some(field => (order[field]?.trim() || null) !== (purchase[field] ?? null))
         || lines.some((line, index) => line.quantity !== items[index].purchased_quantity || line.total_paid !== items[index].total_paid);
 
     if (merging) return <FormDialog title="Edit purchase" onClose={onClose} busy={busy}>
@@ -63,7 +64,7 @@ export function EditPurchase({ purchase, data, save, onClose, expense, canLinkFi
                     }} />
                     <InventoryDate label="Purchase date" value={purchasedOn} onChange={setPurchasedOn} optional={kind === 'existing'} />
                 </div>
-                <PurchaseOrderFields details={order} onChange={setOrder} />
+                <PurchaseOrderFields details={order} onChange={setOrder} isBundle={lines.length > 1} />
                 {!expense && <div className="flex flex-wrap items-center gap-2">
                     <Button ref={mergeButton} type="button" variant="secondary" disabled={hasChanges}
                         onClick={() => setMerging(true)}>Merge purchases</Button>
