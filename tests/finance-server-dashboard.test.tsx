@@ -82,6 +82,33 @@ const summary: FinanceDashboardSummary = {
 };
 
 describe('server-rendered Finance dashboard', () => {
+    it('links balances to their full tracking period across reporting months and disables future ranges', () => {
+        const wallet = {
+            source_id: '20000000-0000-4000-8000-000000000001', name: 'TnG', balance: '-1250.50',
+            start_date: '2026-06-05', as_of: '2026-10-02',
+        };
+        const future = {
+            ...wallet, source_id: '20000000-0000-4000-8000-000000000002', name: 'Cash',
+            start_date: '2026-12-01', balance: '0.00',
+        };
+        const props = { month: '2026-05', today: wallet.as_of, selectedDate: '2026-05-12' };
+        const { rerender } = render(<FinanceDashboardClient {...props}
+            summary={{ ...summary, source_balances: [wallet, future] }} />);
+
+        const cards = within(screen.getByRole('region', { name: 'Balances today' }));
+        expect(cards.getByText('-RM 1,250.50')).toBeTruthy();
+        const link = cards.getByRole<HTMLAnchorElement>('link', { name: 'View transactions for TnG' });
+        const url = new URL(link.href);
+        expect(url.pathname).toBe('/finance/transactions');
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+            source_id: wallet.source_id, date_from: wallet.start_date, date_to: wallet.as_of,
+        });
+        expect(cards.getByRole('button', { name: 'View transactions for Cash' }).hasAttribute('disabled')).toBe(true);
+
+        rerender(<FinanceDashboardClient {...props} summary={{ ...summary, source_balances: [] }} />);
+        expect(screen.queryByRole('region', { name: 'Balances today' })).toBeNull();
+    });
+
     it('renders separate frozen cards with their own totals and no link to current-cycle details', () => {
         render(<FinanceDashboardClient month="2026-09" today="2026-10-02" summary={{ ...summary, budget_cycles: dashboardBudgetMonths['2026-09'] }} />);
         const budgets = screen.getByRole('region', { name: 'Budget cycles' });
