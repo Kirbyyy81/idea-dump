@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FinanceServiceError } from '@/lib/finance/core/errors';
 import { getFinanceBudgetDetail } from '@/lib/finance/budgets/service';
 import { budgetDetailFixture } from './fixtures/finance-budgets';
 import FinanceReviewPage from '@/app/finance/review/page';
@@ -25,6 +26,7 @@ const {
 vi.mock('@/lib/finance/budgets/service', () => ({ getFinanceBudgetDetail: vi.fn() }));
 vi.mock('next/navigation', () => ({
     redirect: redirectTo,
+    notFound: () => { throw new Error('NEXT_NOT_FOUND'); },
 }));
 vi.mock('@/lib/finance/core/pageAccess', () => ({
     requireFinancePageAccess: pageAccess,
@@ -51,6 +53,18 @@ describe('server-rendered Finance record pages', () => {
             data: [{ id: CANDIDATE_ONE }, { id: CANDIDATE_TWO }],
             failed_intakes: [{ id: 'failed-1' }],
         });
+    });
+
+    it.each([
+        [new FinanceServiceError('Budget not found', 404), 'NEXT_NOT_FOUND'],
+        [new FinanceServiceError('Budget service unavailable', 503), 'Budget service unavailable'],
+        [new Error('Connection lost'), 'Connection lost'],
+    ] as const)('does not fall back to the unfiltered ledger when a budget fails to load (%s)', async (error, expected) => {
+        vi.mocked(getFinanceBudgetDetail).mockRejectedValueOnce(error);
+        await expect(FinanceTransactionsPage({
+            searchParams: Promise.resolve({ budget_id: budgetDetailFixture().budget.id }),
+        })).rejects.toThrow(expected);
+        expect(transactionService).not.toHaveBeenCalled();
     });
 
     it('authorizes and loads a filtered tenant ledger on the server', async () => {
