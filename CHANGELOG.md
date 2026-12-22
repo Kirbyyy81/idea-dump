@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.23.0](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.22.1...idea-dump-v0.23.0) (2026-12-22)
+
+
+### Features
+
+* maintain tracked source balances on payment changes and show dashboard cards ([b5c4418](https://github.com/Kirbyyy81/idea-dump/commit/b5c4418e032dc3bebd043fb6157cbbbcad7eaa1b))
+
+
+### Bug Fixes
+
+* align the source balance migration with Supabase history ([b36e7d7](https://github.com/Kirbyyy81/idea-dump/commit/b36e7d734497d163241d479f4764472fb1c516f6))
+* open the full filtered transaction list from active budgets ([febf9e6](https://github.com/Kirbyyy81/idea-dump/commit/febf9e6c482e88442c7227c11da93bceb71a1b01))
+* preserve transaction filters and search when returning from edits ([825cb1d](https://github.com/Kirbyyy81/idea-dump/commit/825cb1d5f1c07fccf1ec73c65180fd75e916f1e6))
+* show a basketball icon for Sports transactions ([8bff0da](https://github.com/Kirbyyy81/idea-dump/commit/8bff0dae294da1e7a5994c75bccc3ef632856186))
+* update parse5 and entities to clear the web dependency audit ([758967e](https://github.com/Kirbyyy81/idea-dump/commit/758967e7db987524ad537896bdb212b8b5444863))
+* use a badminton racket for the Sports category ([12c5028](https://github.com/Kirbyyy81/idea-dump/commit/12c50287e2c25e58c50674616deebf8b0d05254f))
+
 ## [0.22.1](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.22.0...idea-dump-v0.22.1) (2026-12-20)
 
 
