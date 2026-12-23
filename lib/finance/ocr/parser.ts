@@ -44,6 +44,7 @@ const ignoredMerchantTerms = [
 
 function parseAmount(lines: string[]) {
     const candidates: Array<{ amount: number; score: number }> = [];
+    const hasPaidAmount = lines.some(line => /\byou paid\b/i.test(line) && /\d\.\d{2}/.test(line));
     for (const line of lines) {
         const matches = line.matchAll(/\d[\d,]*(?:\.(\d{2}))?/g);
         const lower = line.toLowerCase();
@@ -61,6 +62,7 @@ function parseAmount(lines: string[]) {
             if (!Number.isFinite(amount) || amount <= 0) continue;
             let score = /(?:amount|total|paid|payment|purchase|transfer)/.test(lower) ? 3 : 1;
             if (/(?:balance|available|limit)/.test(lower)) score -= 3;
+            if (hasPaidAmount && /\btotal rewards?\b/.test(lower)) score -= 3;
             if (first === 0 && whole[0] === groups[0]) {
                 let prefixEnd = match.index;
                 while (prefixEnd > 0 && /\s/.test(line[prefixEnd - 1])) prefixEnd -= 1;
@@ -107,20 +109,32 @@ function validParty(value: string) {
         && !ignoredMerchantTerms.some((term) => lower.includes(term));
 }
 
+const merchantLabel = /^(?:merchant|pay\s+to)\b/i;
+const plainMerchantLabel = /^merchant\b(?![\s:.-]*(?:name|location|id|identifier|address|category|code|number|details)\b)/i;
+const detailsHeading = /\bdetails[\s\p{P}\p{S}]*$/iu;
+
+function cleanMerchant(value: string) {
+    return cleanParty(value).replace(/^[\s:©®™¢§►◉●□<>|=-]+/u, '');
+}
+
 function labeledPartyValue(
     lines: string[],
     pattern: RegExp,
+    kind: 'merchant' | 'payee',
 ) {
+    const clean = kind === 'merchant' ? cleanMerchant : cleanParty;
     for (let index = 0; index < lines.length; index += 1) {
         const match = pattern.exec(lines[index]);
         if (!match) continue;
-        const sameLine = cleanParty(lines[index].slice(match[0].length).replace(/^\s*[:\-]?/, ''));
+        const sameLine = clean(lines[index].slice(match[0].length).replace(/^\s*[:\-]?/, ''));
+        if (kind === 'merchant' && detailsHeading.test(sameLine)) continue;
         if (validParty(sameLine)) return sameLine;
 
         for (let nextIndex = index + 1; nextIndex < lines.length && nextIndex <= index + 2; nextIndex += 1) {
-            const nextLine = cleanParty(lines[nextIndex] || '');
+            const nextLine = clean(lines[nextIndex] || '');
             if (!nextLine) continue;
-            if (/^(?:amount|total|date|time|merchant|payee|recipient|sender|reference|ref|available balance|current balance)\b/i.test(nextLine)) break;
+            if (/^(?:amount|total|date|time|merchant|pay to|payee|recipient|sender|reference|ref|available balance|current balance)\b/i.test(nextLine)) break;
+            if (kind === 'merchant' && detailsHeading.test(nextLine)) break;
             if (validParty(nextLine)) return nextLine;
         }
     }
@@ -134,6 +148,7 @@ function fallbackParty(lines: string[]) {
             const lower = line.toLowerCase();
             return line.length >= 3
                 && line.length <= 60
+                && !merchantLabel.test(cleanMerchant(line))
                 && /[a-z]/i.test(line)
                 && !/\d{2,}/.test(line)
                 && !ignoredMerchantTerms.some((term) => lower.includes(term));
@@ -172,10 +187,13 @@ function tripNotes(lines: string[]) {
 }
 
 function parseParties(lines: string[], payees: FinanceOcrPayee[], sharedReceipt = false) {
-    let explicitMerchant = labeledPartyValue(lines, /^merchant(?:\s+name)?/i);
+    const merchantLines = lines.map(cleanMerchant);
+    let explicitMerchant = labeledPartyValue(merchantLines, /^(?:pay\s+to|merchant\s+name)\b/i, 'merchant')
+        ?? labeledPartyValue(merchantLines, plainMerchantLabel, 'merchant');
     let explicitPayee = labeledPartyValue(
         lines,
         /^(?:payee|recipient|transfer\s+(?:recipient|to)|to)\b(?!\s+(?:reference|ref))(?:\s+name)?/i,
+        'payee',
     );
     if (sharedReceipt && explicitMerchant && isRytPartyNoise(explicitMerchant)) explicitMerchant = null;
     if (sharedReceipt && explicitPayee && isRytPartyNoise(explicitPayee)) explicitPayee = null;
@@ -199,7 +217,10 @@ function parseParties(lines: string[], payees: FinanceOcrPayee[], sharedReceipt 
         }
     }
 
-    return { merchant: fallbackParty(lines), payeeId: null, payeeName: null };
+    const candidate = fallbackParty(lines);
+    // Older corrections are keyed by the original heading. Keep it only as learning evidence.
+    const heading = candidate && detailsHeading.test(candidate) ? candidate : null;
+    return { merchant: candidate && !heading ? cleanMerchant(candidate) : null, payeeId: null, payeeName: null, heading };
 }
 
 export function parseFinanceText(
@@ -311,7 +332,7 @@ export function parseFinanceText(
     }
 
     payload.parser_template_baseline = {
-        reference_number: payload.reference_number, merchant: payload.merchant,
+        reference_number: payload.reference_number, merchant: payload.merchant ?? parties.heading ?? null,
         transaction_date: payload.transaction_date, direction: payload.direction,
         payee_name: payload.payee_name, notes: payload.notes, recipient_reference: recipientReference,
     };

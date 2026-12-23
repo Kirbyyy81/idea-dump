@@ -23,13 +23,28 @@ const receipt = (type: string, marker: string) => [
 ].join('\n');
 
 describe('configurable screenshot rules', () => {
+    it('identifies an incoming top-up only when the wallet marker matches', () => {
+        const topUp: FinanceOcrRule = {
+            ...railRule, id: 'reload', name: 'Wallet reload', pattern: 'Auto Top-Up Details',
+            screenshot_markers: ['wallet fund movements'], source_id: wallet.id,
+            merchant_name: 'Wallet', category_id: null, direction: 'income',
+        };
+        const text = '< Auto Top-Up Details\n+#m38.75\nCompleted Time 12 Oct 2026 11:40';
+        const parse = (body: string) => parseFinanceText(body, [topUp], [wallet, card]);
+        expect(parse(text).matchedRuleId).toBeNull();
+        expect(parse(text + '\nView wallet fund movements here').payload).toMatchObject({
+            amount: 38.75, merchant: 'Wallet', direction: 'income', source_id: wallet.id,
+            category_id: null, notes: null,
+        });
+    });
+
     it.each([
         'Entry Loc MUZIUM NEGARA STATION 15\nEntry SP 40_kvmrt',
         'Entry Loc 123-NORTH PARK\nEntry SP 20_NETWORK',
         'Exit Loc SOUTH PARK\nExit SP 40_METRO',
     ])('applies source, category and merchant with the matching marker %j', marker => {
         const text = receipt('Transaction Type\n    Usage', marker);
-        expect(parseFinanceText(text, [], [wallet, card]).payload).toMatchObject({ source_id: wallet.id, merchant: 'Details' });
+        expect(parseFinanceText(text, [], [wallet, card]).payload).toMatchObject({ source_id: wallet.id, merchant: null });
 
         const result = parseFinanceText(text, [tollRule, railRule], [wallet, card]);
         expect(result.matchedRuleId).toBe(railRule.id);
@@ -93,7 +108,7 @@ describe('configurable screenshot rules', () => {
         const result = parseFinanceText(text, [railRule, tollRule], [wallet, card]);
         expect(result.matchedRuleId).toBe(tollRule.id);
         expect(result.payload).toMatchObject({
-            source_id: wallet.id, category_id: 'transport', merchant: 'Details', matched_rule_names: ['Toll Payment'],
+            source_id: wallet.id, category_id: 'transport', merchant: null, matched_rule_names: ['Toll Payment'],
         });
         expect(applyNotificationRules(result.payload, text, [railRule, tollRule]).matched_rule_id).toBe(tollRule.id);
     });
