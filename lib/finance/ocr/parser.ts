@@ -149,6 +149,28 @@ function matchSavedPayee(value: string | null, payees: FinanceOcrPayee[]) {
     )) || null;
 }
 
+function tripLocation(lines: string[], side: 'entry' | 'exit') {
+    const label = new RegExp('^' + side + '\\s+Loc(?:ation)?\\b[\\s:]*', 'i');
+    const provider = new RegExp('^' + side + '\\s+SP\\b', 'i');
+    const start = lines.findIndex(line => label.test(line));
+    if (start < 0) return null;
+    // A long station name can wrap onto the next line before the provider field.
+    const end = [start + 1, start + 2].find(index => provider.test(lines[index] ?? ''));
+    if (!end) return null;
+    const location = lines.slice(start, end).join(' ').replace(label, '')
+        .replace(/^\d+\s*[-–]\s*/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    return /\p{L}/u.test(location) && location.length <= 150 && !/\bdefault location\b/i.test(location)
+        ? location : null;
+}
+
+function tripNotes(lines: string[]) {
+    const entry = tripLocation(lines, 'entry');
+    const exit = tripLocation(lines, 'exit');
+    if (entry && exit) return entry.toLowerCase() === exit.toLowerCase() ? null : `${entry} → ${exit}`;
+    if (entry) return `From ${entry}`;
+    return exit ? `To ${exit}` : null;
+}
+
 function parseParties(lines: string[], payees: FinanceOcrPayee[], sharedReceipt = false) {
     let explicitMerchant = labeledPartyValue(lines, /^merchant(?:\s+name)?/i);
     let explicitPayee = labeledPartyValue(
@@ -282,6 +304,7 @@ export function parseFinanceText(
             if (screenshotRule) {
                 payload.payee_id = null;
                 payload.payee_name = null;
+                payload.notes = mergeFinanceRecipientReferenceIntoNotes(recipientReference, tripNotes(lines));
                 screenshotOverrides.push('merchant', 'payee_name');
             }
         }

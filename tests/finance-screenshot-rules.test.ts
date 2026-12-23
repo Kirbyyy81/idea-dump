@@ -9,7 +9,7 @@ const wallet: FinanceOcrSource = { id: 'wallet', name: 'TnG', filename_aliases: 
 const card: FinanceOcrSource = { id: 'card', name: 'TnG Card', filename_aliases: [], ocr_aliases: [], is_archived: false };
 const railRule: FinanceOcrRule = {
     id: 'rail', name: 'Rail fares', source: 'screenshot', match_type: 'screenshot_text',
-    pattern: 'Transaction Type Usage', screenshot_markers: ['40_KVMRT', 'KJ LINE', 'PARAMOUNT LRT'],
+    pattern: 'Transaction Type Usage', screenshot_markers: ['Entry SP 20', 'Exit SP 20', 'Entry SP 40', 'Exit SP 40'],
     source_id: card.id, category_id: 'transport', merchant_name: 'Rapid KL', direction: 'expense',
     priority: 100, is_active: true, auto_created_at: null, created_at: '2026-12-03',
 };
@@ -25,8 +25,8 @@ const receipt = (type: string, marker: string) => [
 describe('configurable screenshot rules', () => {
     it.each([
         'Entry Loc MUZIUM NEGARA STATION 15\nEntry SP 40_kvmrt',
-        'Entry Loc BUKIT BINTANG STATION 18\nExit Loc KJ LINE',
-        'Entry Loc PARAMOUNT LRT SMC98',
+        'Entry Loc 123-NORTH PARK\nEntry SP 20_NETWORK',
+        'Exit Loc SOUTH PARK\nExit SP 40_METRO',
     ])('applies source, category and merchant with the matching marker %j', marker => {
         const text = receipt('Transaction Type\n    Usage', marker);
         expect(parseFinanceText(text, [], [wallet, card]).payload).toMatchObject({ source_id: wallet.id, merchant: 'Details' });
@@ -39,6 +39,31 @@ describe('configurable screenshot rules', () => {
             matched_rule_names: ['Rail fares'], category_assignment: { origin: 'manual', rule_id: railRule.id },
         });
         expect(result.sourceDetectionSignals).toContainEqual(expect.objectContaining({ kind: 'rule_match', source_id: card.id }));
+    });
+
+    it.each([
+        ['101-NORTH PARK', '202-SOUTH GATE', 'NORTH PARK → SOUTH GATE'],
+        ['202-SOUTH GATE', '101-NORTH PARK', 'SOUTH GATE → NORTH PARK'],
+        ['CENTRAL_SQUARE', 'NORTH PARK\nSTATION 18', 'CENTRAL SQUARE → NORTH PARK STATION 18'],
+        ['40_DEFAULT LOCATION', 'NORTH PARK', 'To NORTH PARK'],
+        ['SOUTH PARK', '40_DEFAULT LOCATION', 'From SOUTH PARK'],
+    ])('records the trip from %s to %s without replacing the recipient reference', (from, to, route) => {
+        const text = receipt('Transaction Type Usage', [
+            'Recipient Reference Commute', `Entry Loc ${from}`, 'Entry SP 20_NETWORK',
+            `Exit Loc ${to}`, 'Exit SP 40_NETWORK',
+        ].join('\n'));
+        const { payload } = parseFinanceText(text, [railRule], [wallet, card]);
+        expect(payload.notes).toBe(`Commute\n${route}`);
+        expect(payload.parser_template_baseline?.notes).toBe(payload.notes);
+        expect(parseFinanceText(text, [], [wallet, card]).payload.notes).toBe('Commute');
+    });
+
+    it('leaves parking alone even if its location mentions a station', () => {
+        const text = receipt('Transaction Type Usage',
+            'Entry Loc PARAMOUNT LRT SMC98\nEntry SP SM_PARK\nExit Loc PARAMOUNT LRT SMC98\nExit SP SM_PARK');
+        const result = parseFinanceText(text, [railRule], [wallet, card]);
+        expect(result.matchedRuleId).toBeNull();
+        expect(result.payload.notes).toBeNull();
     });
 
     it('applies the configured outputs and preserves priority when screenshot rules overlap', () => {
