@@ -14,9 +14,10 @@ export async function applyScreenshotReviewSuggestions(
         || p.parser_template_evaluations?.some(e => ['merchant', 'direction', 'payee_name'].includes(e.field_name)
             && ['applied', 'conflict', 'invalid_output'].includes(e.outcome))) return;
 
+    const baseline = p.parser_template_baseline?.merchant;
     const data = await lookup({
         p_user_id: userId, p_source_id: p.source_id, p_format: p.receipt_processing?.format ?? 'unknown',
-        p_text: text, p_merchant: p.merchant, p_direction: p.direction,
+        p_text: text, p_merchant: p.merchant ?? (typeof baseline === 'string' ? baseline : null), p_direction: p.direction,
     });
     if (!data || typeof data !== 'object') return;
     const fields: ('merchant' | 'direction')[] = [];

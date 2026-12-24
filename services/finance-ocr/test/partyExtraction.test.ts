@@ -17,6 +17,34 @@ function parse(text: string, payees: FinancePayee[] = []) {
 }
 
 describe('Finance merchant and payee extraction', () => {
+    it('reads Pay To ahead of merchant metadata and preserves the payment amount', () => {
+        const payment = parse([
+            'Payment Details', '+20.00', 'Total Rewards RM0.20', 'Merchant Location MY',
+            'Pay To © EXAMPLE SHOP SDN. BHD.', 'You Paid RM20.00', 'Merchant ID 123456',
+        ].join('\n'));
+        expect(payment).toMatchObject({ merchant: 'EXAMPLE SHOP SDN. BHD.', amount: 20, direction: 'expense' });
+    });
+
+    it.each([
+        'Merchant: Generic\nMerchant Name: Acme & Co.',
+        'Merchant ID: ABC\nMerchant Name\n© Acme & Co.',
+        'Pay To:\n□ Acme & Co.\nMerchant Location MY',
+        '© Acme & Co.',
+    ])('cleans leading symbols while preserving punctuation in %s', text => {
+        expect(parse(text).merchant).toBe('Acme & Co.');
+    });
+
+    it.each([
+        'Merchant Location MY\nMerchant ID ABC',
+        'Merchant Name\nMerchant Location MY',
+        'Merchant Details',
+        '<¢ Details\nTransaction Type Usage',
+        '< Bonus Details\nBonus Reason\nVoucher',
+        '< Auto Top-Up Details\nTop Up Details',
+    ])('never uses receipt headings or metadata as the merchant for %s', text => {
+        expect(parse(text).merchant).toBeNull();
+    });
+
     it('extracts an explicitly labelled merchant without a payee', () => {
         const payload = parse('Merchant: Coffee House\nAmount RM 12.50');
         expect(payload.merchant).toBe('Coffee House');
