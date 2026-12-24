@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.23.1](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.23.0...idea-dump-v0.23.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* extract payment merchants and paid totals without losing voucher learning ([15ba2c4](https://github.com/Kirbyyy81/idea-dump/commit/15ba2c423ee438a721cc7fc6c4cd9e197761e7b9))
+* include entry and exit stations in rail screenshot notes ([9de38e3](https://github.com/Kirbyyy81/idea-dump/commit/9de38e3491f7b79a1d994ff197964cd89d91a63e))
+* update es-toolkit and postcss-selector-parser to clear web audits ([1630957](https://github.com/Kirbyyy81/idea-dump/commit/1630957e8d9eb6976850ea8c1e2da9224b6db66f))
+
 ## [0.23.0](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.22.1...idea-dump-v0.23.0) (2026-12-22)
 
 
