@@ -91,7 +91,7 @@
       "minimatch": "11.0.10"
     },
     "source-map-js": "1.2.2",
-    "postcss-selector-parser": "7.1.6",
+    "postcss-selector-parser": "7.1.8",
     "katex": "0.18.2",
     "dompurify": "3.5.1"
   }
