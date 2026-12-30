@@ -33,6 +33,7 @@ describe('OpenAPI composition', () => {
         ]);
         expect(spec.components.schemas.Ticket.properties.status.type).toBe('string');
         expect(spec.paths['/api/film/rolls'].post.summary).toBe('Create a film roll');
+        expect(spec.paths['/api/film/integrations/google/sync'].post.responses[200].description).toContain('PROCESSED');
     });
 
     it('keeps endpoint definitions out of the OpenAPI composition entry point', () => {

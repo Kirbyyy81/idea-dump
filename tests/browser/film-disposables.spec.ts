@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('registers a disposable, filters the mixed shelf and advances only on explicit actions', async ({ page }, testInfo) => {
+test('registers a disposable, filters the mixed shelf and advances manually after an empty sync', async ({ page }, testInfo) => {
     const roll = {
         id: 'new', brand: 'Kodak', film_name: 'FunSaver', status: 'UNUSED', frames_taken: 0,
         product_type: 'DISPOSABLE', format: '35mm', film_type: 'NEGATIVE', iso: 800, exposures: 27,
@@ -12,7 +12,7 @@ test('registers a disposable, filters the mixed shelf and advances only on expli
         const request = route.request();
         const path = new URL(request.url()).pathname;
         if (path.endsWith('/cameras')) return route.fulfill({ json: { data: [] } });
-        if (path.endsWith('/sync')) return route.fulfill({ json: { data: { synced_count: 27, removed_count: 0 } } });
+        if (path.endsWith('/sync')) return route.fulfill({ json: { data: { synced_count: 0, removed_count: 0 } } });
         if (path.endsWith('/rolls') && request.method() === 'GET') {
             return route.fulfill({ json: { data: [
                 { ...roll, id: 'regular', product_type: 'ROLL', film_name: 'Gold 200' },
@@ -83,4 +83,28 @@ test('registers a disposable, filters the mixed shelf and advances only on expli
     }
     await expect(page.getByText('Processed', { exact: true })).toBeVisible();
     expect(updates).toHaveLength(7);
+});
+
+test('refreshes the stage after photos sync without leaving Drive', async ({ page }) => {
+    const roll = {
+        id: 'camera', product_type: 'DISPOSABLE', brand: 'Kodak', film_name: 'FunSaver',
+        status: 'PROCESSING', frames_taken: 0, exposures: 27, iso: 800, format: '35mm',
+        drive_folder_id: 'folder',
+    };
+    await page.route('**/api/film/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('/cameras')) return route.fulfill({ json: { data: [] } });
+        if (path.endsWith('/sync')) {
+            roll.status = 'PROCESSED';
+            roll.frames_taken = 27;
+            return route.fulfill({ json: { data: { synced_count: 27, removed_count: 0 } } });
+        }
+        return route.fulfill({ json: { data: roll } });
+    });
+
+    await page.goto('/film/rolls/camera?step=drive');
+    await expect(page.getByRole('button', { name: 'Mark as processed' })).toBeVisible();
+    await page.getByRole('button', { name: 'Sync photos' }).click();
+    await expect(page.getByText('Processed', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Google Drive' })).toBeVisible();
 });

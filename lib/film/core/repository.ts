@@ -454,6 +454,7 @@ export async function syncFilmDriveImages(
         .update({
             drive_folder_id: command.folder_id,
             frames_taken: currentDriveFileIds.size,
+            ...(currentDriveFileIds.size > 0 ? { status: 'PROCESSED' } : {}),
             updated_at: now,
         })
         .eq('id', command.film_roll_id)

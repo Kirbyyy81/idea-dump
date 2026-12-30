@@ -248,7 +248,7 @@ export const filmOpenApiPaths = {
             },
         },
         responses: {
-            200: { description: 'Sync preserves the film stage. Fetch the roll once to refresh its photos and frame count.', content: { 'application/json': { schema: {
+            200: { description: 'Syncing one or more photos sets the stage to PROCESSED. An empty folder preserves the stage. Fetch the roll to refresh its stage, photos and frame count.', content: { 'application/json': { schema: {
                 type: 'object', properties: { data: { type: 'object', additionalProperties: false, required: ['synced_count', 'removed_count'], properties: {
                     synced_count: { type: 'integer' }, removed_count: { type: 'integer' },
                 } } },
