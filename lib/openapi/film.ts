@@ -6,6 +6,7 @@ function filmJsonResponse(description: string, schema: string, array = false) {
 }
 
 const filmProductFields = {
+    lab_name: { type: 'string', nullable: true, description: 'A new or changed nonblank lab name starts PROCESSING unless already PROCESSED.' },
     exposures: { type: 'integer', minimum: 1, nullable: true },
     has_flash: { type: 'boolean', nullable: true, description: 'Disposable cameras only' },
     purchase_date: { type: 'string', format: 'date', nullable: true },
@@ -38,7 +39,7 @@ export const filmOpenApiPaths = {
     },
     post: {
         summary: 'Create a film roll',
-        description: 'Registers a film roll or disposable camera as UNUSED. Disposable cameras require a null or omitted camera_id.',
+        description: 'Registers a film roll or disposable camera as UNUSED, or PROCESSING when a lab name is supplied. Disposable cameras require a null or omitted camera_id.',
         requestBody: {
             required: true,
             content: {

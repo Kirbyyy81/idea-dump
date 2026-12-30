@@ -195,7 +195,14 @@ export async function updateFilmRollForUser(userId: string, command: FilmRollUpd
         const isRollPhoto = await findFilmRollPhotoForUser(userId, command.id, command.cover_photo_id);
         if (!isRollPhoto) throw new FilmServiceError('Cover photo not found for this roll', 404);
     }
-    const updated = await updateFilmRoll(userId, command, roll.status);
+    // Detail saves include the whole form, even when the user only edited notes.
+    const changedLab = command.lab_name && command.lab_name !== roll.lab_name?.trim();
+    const startProcessing = changedLab && roll.status !== 'PROCESSING' && roll.status !== 'PROCESSED';
+    const updated = await updateFilmRoll(
+        userId,
+        startProcessing ? { ...command, status: 'PROCESSING' } : command,
+        roll.status
+    );
     if (!updated) throw new FilmServiceError('Film changed. Refresh this page.', 409);
     return filmRollView(updated);
 }

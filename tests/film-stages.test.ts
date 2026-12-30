@@ -11,7 +11,7 @@ vi.mock('@/lib/film/core/repository', () => ({
     updateFilmRoll: vi.fn(),
 }));
 
-describe('manual film stages', () => {
+describe('film stages', () => {
     it('starts unused even with a camera, frames and a legacy automatic status', () => {
         expect(parseFilmRollCreate({
             brand: 'Kodak', film_name: 'Gold', format: '35mm', iso: 200,
@@ -41,5 +41,38 @@ describe('manual film stages', () => {
             await expect(updateFilmRollForUser('owner', { id: 'roll', status })).rejects.toMatchObject({ status: 409 });
         }
         expect(updateFilmRoll).not.toHaveBeenCalled();
+    });
+
+    it.each(['ROLL', 'DISPOSABLE'])('starts a new %s in processing only with a nonblank lab', product_type => {
+        const item = { product_type, brand: 'Kodak', film_name: 'Gold', format: '35mm', iso: 200 };
+        expect(parseFilmRollCreate({ ...item, lab_name: ' Lab ' })).toMatchObject({
+            data: { status: 'PROCESSING', lab_name: 'Lab' },
+        });
+        expect(parseFilmRollCreate({ ...item, lab_name: '  ' })).toMatchObject({
+            data: { status: 'UNUSED', lab_name: null },
+        });
+    });
+
+    it.each([
+        ['UNUSED', null, 'Local Lab', 'PROCESSING'],
+        ['SHOOTING', null, 'Local Lab', 'PROCESSING'],
+        ['FINISHED', 'Other Lab', 'Local Lab', 'PROCESSING'],
+        ['SHOOTING', 'Local Lab', ' Local Lab ', 'SHOOTING'],
+        ['FINISHED', null, '  ', 'FINISHED'],
+        ['PROCESSING', 'Local Lab', '', 'PROCESSING'],
+        ['PROCESSED', 'Other Lab', 'Local Lab', 'PROCESSED'],
+    ] as const)('saves a lab on %s from %s to %s with stage %s', async (status, previous, input, expected) => {
+        const roll = { id: 'roll', status, lab_name: previous } as FilmRoll;
+        vi.mocked(findFilmRollForUser).mockResolvedValueOnce(roll);
+        vi.mocked(updateFilmRoll).mockImplementationOnce(async (_, changes) => ({ ...roll, ...changes }));
+        const parsed = parseFilmRollUpdate({ id: roll.id, lab_name: input, notes: 'Updated' });
+        if ('error' in parsed) throw new Error(parsed.error);
+
+        const updated = await updateFilmRollForUser('owner', parsed.data);
+        expect(updated.status).toBe(expected);
+        expect(updateFilmRoll).toHaveBeenLastCalledWith('owner', {
+            id: roll.id, lab_name: input.trim() || null, notes: 'Updated',
+            ...(expected === status ? {} : { status: expected }),
+        }, status);
     });
 });

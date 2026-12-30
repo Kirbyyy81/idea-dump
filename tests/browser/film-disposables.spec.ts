@@ -85,15 +85,21 @@ test('registers a disposable, filters the mixed shelf and advances manually afte
     expect(updates).toHaveLength(7);
 });
 
-test('refreshes the stage after photos sync without leaving Drive', async ({ page }) => {
+test('refreshes the stage after saving a lab and syncing photos without leaving the selected tab', async ({ page }) => {
     const roll = {
         id: 'camera', product_type: 'DISPOSABLE', brand: 'Kodak', film_name: 'FunSaver',
-        status: 'PROCESSING', frames_taken: 0, exposures: 27, iso: 800, format: '35mm',
+        status: 'SHOOTING', frames_taken: 0, exposures: 27, iso: 800, format: '35mm',
         drive_folder_id: 'folder',
     };
     await page.route('**/api/film/**', route => {
         const path = new URL(route.request().url()).pathname;
         if (path.endsWith('/cameras')) return route.fulfill({ json: { data: [] } });
+        if (route.request().method() === 'PUT') {
+            const input = route.request().postDataJSON();
+            expect(input.lab_name).toBe('Local Lab');
+            expect(input).not.toHaveProperty('status');
+            Object.assign(roll, input, { status: 'PROCESSING' });
+        }
         if (path.endsWith('/sync')) {
             roll.status = 'PROCESSED';
             roll.frames_taken = 27;
@@ -102,8 +108,13 @@ test('refreshes the stage after photos sync without leaving Drive', async ({ pag
         return route.fulfill({ json: { data: roll } });
     });
 
-    await page.goto('/film/rolls/camera?step=drive');
+    await page.goto('/film/rolls/camera?step=processing');
+    await page.getByRole('textbox', { name: 'Lab name' }).fill('Local Lab');
+    await expect(page.getByText('Shooting', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('button', { name: 'Mark as processed' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Processing' })).toBeVisible();
+    await page.getByRole('link', { name: /Drive/ }).click();
     await page.getByRole('button', { name: 'Sync photos' }).click();
     await expect(page.getByText('Processed', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Google Drive' })).toBeVisible();

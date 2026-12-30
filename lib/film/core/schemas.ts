@@ -265,6 +265,7 @@ export function parseFilmRollCreate(body: unknown): FilmValidationResult<FilmRol
     ]);
     if ('error' in numbers) return numbers;
 
+    const labName = toNullableText(record.data.lab_name);
     return {
         data: {
             product_type: productType,
@@ -278,9 +279,9 @@ export function parseFilmRollCreate(body: unknown): FilmValidationResult<FilmRol
             process_type: isFilmProcessType(processType) ? processType : null,
             iso,
             camera_id: toNullableText(record.data.camera_id),
-            status: 'UNUSED',
+            status: labName ? 'PROCESSING' : 'UNUSED',
             purchase_price: toNonNegativeNumber(record.data.purchase_price),
-            lab_name: toNullableText(record.data.lab_name),
+            lab_name: labName,
             processing_cost: toNonNegativeNumber(record.data.processing_cost),
             scanning_cost: toNonNegativeNumber(record.data.scanning_cost),
             shipping_cost: toNonNegativeNumber(record.data.shipping_cost),
