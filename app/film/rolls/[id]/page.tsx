@@ -49,6 +49,8 @@ import {
 } from '@/lib/film/rolls/workflow';
 import { StepStepper } from './_components/StepStepper';
 import { FilmPhotoImage } from '../../_components/FilmPhotoImage';
+import { FilmProductFields } from '../../_components/FilmProductFields';
+import { DisposableCameraImage } from '../../_components/DisposableCameraImage';
 import { StatsCards } from './_components/StatsCards';
 
 function getOptionalMoneyFormValue(value: number | null | undefined) {
@@ -57,6 +59,9 @@ function getOptionalMoneyFormValue(value: number | null | undefined) {
 
 function getRollForm(roll: FilmRoll) {
     return {
+        exposures: roll.exposures?.toString() ?? '',
+        has_flash: roll.has_flash ?? null,
+        purchase_date: roll.purchase_date ?? '',
         film_name: roll.film_name,
         brand: roll.brand,
         format: roll.format,
@@ -154,8 +159,7 @@ function RollDetailContent() {
         setError(null);
         try {
             const updatedRoll = await uploadFilmCover(roll.id, coverFile);
-            setRoll(updatedRoll);
-            setRollForm(getRollForm(updatedRoll));
+            setRoll(current => ({ ...updatedRoll, photos: current?.photos }));
             setCoverFile(null);
             showSuccess('Film cover updated.', 'Saved');
         } catch (err) {
@@ -210,6 +214,7 @@ function RollDetailContent() {
             await updateFilmRoll({
                 id: roll.id,
                 ...rollForm,
+                exposures: rollForm.exposures ? Number(rollForm.exposures) : null,
                 iso: Number(rollForm.iso),
                 film_type: rollForm.film_type,
                 process_type: rollForm.process_type || null,
@@ -232,6 +237,7 @@ function RollDetailContent() {
         }
     };
 
+    const disposable = roll?.product_type === 'DISPOSABLE';
     const stageAction = roll && filmStageActions[roll.status];
 
     const advanceStage = async () => {
@@ -310,7 +316,7 @@ function RollDetailContent() {
                     )}
                     {activeStep === 'photobook' ? (
                         <Link href={`/film/rolls/${roll.id}?step=film`} className="btn-secondary min-h-8 self-start px-3 py-1.5 text-xs">
-                            Roll Details
+                            {disposable ? 'Camera details' : 'Roll Details'}
                         </Link>
                     ) : activeStep === 'film' ? (
                         <Button icon={<Save size={16} />} onClick={handleSaveRoll} disabled={isAdvancing} isLoading={isSaving} className="w-full sm:w-auto">
@@ -336,9 +342,13 @@ function RollDetailContent() {
                 {activeStep === 'film' && (
                     <aside className="space-y-6">
                         <Card className="p-5">
-                            <h2 className="text-lg font-bold">Roll Details</h2>
+                            <h2 className="text-lg font-bold">{disposable ? 'Disposable camera' : 'Roll Details'}</h2>
                             <div className="mt-4 space-y-3">
-                                {(roll.cover_image_url || roll.cover_photo_id) && (
+                                {disposable ? (
+                                    <div className="mx-auto w-full max-w-xs">
+                                        <DisposableCameraImage brand={roll.brand} model={roll.film_name} cover={roll.cover_image_url} />
+                                    </div>
+                                ) : (roll.cover_image_url || roll.cover_photo_id) && (
                                     <div className="overflow-hidden rounded-lg border border-border-default bg-bg-hover">
                                         <img
                                             src={roll.cover_image_url || (roll.cover_photo_id ? getFilmPhotoThumbnailUrl(roll.cover_photo_id) : '')}
@@ -349,7 +359,7 @@ function RollDetailContent() {
                                 )}
                                 <div className="space-y-3 rounded-lg border border-border-default bg-bg-hover/40 p-3">
                                     <FileUpload
-                                        label="Cover image"
+                                        label={disposable ? "Camera photo" : "Cover image"}
                                         accept="image/jpeg,image/png,image/webp"
                                         value={coverFile}
                                         onChange={setCoverFile}
@@ -361,7 +371,7 @@ function RollDetailContent() {
                                     </Button>
                                 </div>
                                 <label className="space-y-2">
-                                    <span className="text-sm text-text-secondary">Film name</span>
+                                    <span className="text-sm text-text-secondary">{disposable ? 'Camera model' : 'Film name'}</span>
                                     <Input value={rollForm.film_name} onChange={(event) => setRollForm({ ...rollForm, film_name: event.target.value })} />
                                 </label>
                                 <label className="space-y-2">
@@ -390,17 +400,26 @@ function RollDetailContent() {
                                         options={filmTypes.map((type) => ({ value: type, label: filmTypeConfig[type].label }))}
                                     />
                                 </label>
-                                <label className="space-y-2">
-                                    <span className="text-sm text-text-secondary">Camera</span>
-                                    <Select
-                                        value={rollForm.camera_id}
-                                        onChange={(nextValue) => setRollForm({ ...rollForm, camera_id: nextValue })}
-                                        options={[
-                                            { value: '', label: 'No camera selected' },
-                                            ...cameras.map((camera) => ({ value: camera.id, label: camera.name })),
-                                        ]}
+                                {!disposable && (
+                                    <label className="space-y-2">
+                                        <span className="text-sm text-text-secondary">Camera</span>
+                                        <Select
+                                            value={rollForm.camera_id}
+                                            onChange={(nextValue) => setRollForm({ ...rollForm, camera_id: nextValue })}
+                                            options={[
+                                                { value: '', label: 'No camera selected' },
+                                                ...cameras.map((camera) => ({ value: camera.id, label: camera.name })),
+                                            ]}
+                                        />
+                                    </label>
+                                )}
+                                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+                                    <FilmProductFields
+                                        disposable={disposable}
+                                        value={rollForm}
+                                        onChange={fields => setRollForm({ ...rollForm, ...fields })}
                                     />
-                                </label>
+                                </div>
                                 <label className="space-y-2">
                                     <span className="text-sm text-text-secondary">Location</span>
                                     <Input value={rollForm.location_name} onChange={(event) => setRollForm({ ...rollForm, location_name: event.target.value })} />

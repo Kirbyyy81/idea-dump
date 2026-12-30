@@ -1,6 +1,8 @@
+import { normalizeDate as normalizeCalendarDate } from '@/shared/date';
 import type {
     FilmFormat,
     FilmProcessType,
+    FilmProductType,
     FilmRollStatus,
     FilmType,
 } from '@/lib/types';
@@ -54,6 +56,10 @@ export interface FilmMaintenanceUpdateCommand extends Partial<Omit<FilmMaintenan
 }
 
 export interface FilmRollCreateCommand {
+    product_type: FilmProductType;
+    exposures: number | null;
+    has_flash: boolean | null;
+    purchase_date: string | null;
     brand: string;
     camera_id: string | null;
     cover_photo_id: string | null;
@@ -76,7 +82,7 @@ export interface FilmRollCreateCommand {
     successful_photos: number;
 }
 
-export type FilmRollUpdateCommand = Partial<FilmRollCreateCommand> & { id: string };
+export type FilmRollUpdateCommand = Partial<Omit<FilmRollCreateCommand, 'product_type'>> & { id: string };
 
 export interface FilmPhotoUpdateCommand {
     film_roll_id?: string;
@@ -215,9 +221,28 @@ export function parseFilmMaintenanceUpdate(body: unknown): FilmValidationResult<
     return { data: updates };
 }
 
+function validateProductFields(data: Record<string, unknown>): string | null {
+    const { exposures, has_flash: flash, purchase_date: date } = data;
+    if (exposures != null && (typeof exposures !== 'number' || !Number.isInteger(exposures) || exposures < 1 || exposures > 2147483647)) {
+        return 'Exposures must be a positive whole number';
+    }
+    if (flash != null && typeof flash !== 'boolean') return 'Invalid flash setting';
+    if (date != null && date !== '' && !normalizeCalendarDate(date)) return 'Invalid purchase date';
+    return null;
+}
+
 export function parseFilmRollCreate(body: unknown): FilmValidationResult<FilmRollCreateCommand> {
     const record = requireRecord(body);
     if ('error' in record) return record;
+
+    const productType = record.data.product_type === undefined ? 'ROLL' : record.data.product_type;
+    if (productType !== 'ROLL' && productType !== 'DISPOSABLE') return { error: 'Invalid product type' };
+    const productError = validateProductFields(record.data);
+    if (productError) return { error: productError };
+    if (productType === 'DISPOSABLE' && toNullableText(record.data.camera_id)) {
+        return { error: 'Disposable cameras cannot be assigned to another camera' };
+    }
+    if (productType === 'ROLL' && record.data.has_flash != null) return { error: 'Flash is only for disposable cameras' };
 
     const filmName = toRequiredText(record.data.film_name);
     const brand = toRequiredText(record.data.brand);
@@ -242,6 +267,10 @@ export function parseFilmRollCreate(body: unknown): FilmValidationResult<FilmRol
 
     return {
         data: {
+            product_type: productType,
+            exposures: toPositiveInteger(record.data.exposures) || null,
+            has_flash: typeof record.data.has_flash === 'boolean' ? record.data.has_flash : null,
+            purchase_date: normalizeDate(record.data.purchase_date),
             film_name: filmName,
             brand,
             format,
@@ -278,7 +307,13 @@ export function parseFilmRollUpdate(body: unknown): FilmValidationResult<FilmRol
     ]);
     if ('error' in numbers) return numbers;
 
+    if (record.data.product_type !== undefined) return { error: 'Product type is fixed at registration' };
+    const productError = validateProductFields(record.data);
+    if (productError) return { error: productError };
     const updates: FilmRollUpdateCommand = { id: id.data };
+    if (record.data.exposures !== undefined) updates.exposures = toPositiveInteger(record.data.exposures) || null;
+    if (record.data.has_flash !== undefined) updates.has_flash = typeof record.data.has_flash === 'boolean' ? record.data.has_flash : null;
+    if (record.data.purchase_date !== undefined) updates.purchase_date = normalizeDate(record.data.purchase_date);
     if (record.data.film_name !== undefined) {
         const filmName = toRequiredText(record.data.film_name);
         if (!filmName) return { error: 'Film name is required' };

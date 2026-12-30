@@ -5,6 +5,12 @@ function filmJsonResponse(description: string, schema: string, array = false) {
     } } } };
 }
 
+const filmProductFields = {
+    exposures: { type: 'integer', minimum: 1, nullable: true },
+    has_flash: { type: 'boolean', nullable: true, description: 'Disposable cameras only' },
+    purchase_date: { type: 'string', format: 'date', nullable: true },
+};
+
 export const filmOpenApiPaths = {
 '/api/film/rolls': {
     get: {
@@ -32,7 +38,7 @@ export const filmOpenApiPaths = {
     },
     post: {
         summary: 'Create a film roll',
-        description: 'Creates one physical roll. New inventory defaults to UNUSED and processing fields may be filled later.',
+        description: 'Registers a film roll or disposable camera as UNUSED. Disposable cameras require a null or omitted camera_id.',
         requestBody: {
             required: true,
             content: {
@@ -41,6 +47,8 @@ export const filmOpenApiPaths = {
                         type: 'object',
                         required: ['film_name', 'brand', 'format', 'iso'],
                         properties: {
+                            ...filmProductFields,
+                            product_type: { type: 'string', enum: ['ROLL', 'DISPOSABLE'], default: 'ROLL' },
                             film_name: { type: 'string' },
                             brand: { type: 'string' },
                             format: { type: 'string', enum: ['35mm', '120', 'Large Format'] },
@@ -77,7 +85,7 @@ export const filmOpenApiPaths = {
                     },
                     {
                         type: 'object', required: ['id'], not: { required: ['status'] },
-                        properties: { id: { type: 'string', format: 'uuid' } },
+                        properties: { id: { type: 'string', format: 'uuid' }, ...filmProductFields },
                     },
                 ],
             } } },

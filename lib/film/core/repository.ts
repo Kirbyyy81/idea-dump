@@ -23,7 +23,7 @@ import { getStoredFilmRollStatuses, normalizeFilmRoll } from '../rolls/status';
 
 const FILM_ROLL_RELATIONS = '*';
 const FILM_PHOTO_DISPLAY = 'id,name,mime_type,web_view_link,width,height,is_favorite';
-const FILM_ROLL_SUMMARY = 'id,camera_id,film_name,brand,format,film_type,process_type,iso,status,purchase_price,location_name,frames_taken,notes,cover_photo_id,cover_image_path,updated_at,camera:dim_film_cameras(name)';
+const FILM_ROLL_SUMMARY = 'id,product_type,exposures,has_flash,camera_id,film_name,brand,format,film_type,process_type,iso,status,purchase_price,location_name,frames_taken,notes,cover_photo_id,cover_image_path,updated_at,camera:dim_film_cameras(name)';
 
 export interface FilmPhotoFile {
     drive_file_id: string;

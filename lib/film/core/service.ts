@@ -181,6 +181,12 @@ export async function createFilmRollForUser(userId: string, command: FilmRollCre
 
 export async function updateFilmRollForUser(userId: string, command: FilmRollUpdateCommand) {
     const roll = await requireFilmRoll(userId, command.id);
+    if (roll.product_type === 'DISPOSABLE' && command.camera_id) {
+        throw new FilmServiceError('Disposable cameras cannot be assigned to another camera');
+    }
+    if (roll.product_type === 'ROLL' && command.has_flash != null) {
+        throw new FilmServiceError('Flash is only for disposable cameras');
+    }
     if (command.status && filmStageActions[roll.status]?.target !== command.status) {
         throw new FilmServiceError('Stage changed or out of sequence. Refresh this page.', 409);
     }
