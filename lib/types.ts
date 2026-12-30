@@ -239,6 +239,7 @@ export const ticketSourceConfig: Record<TicketSource, { label: string }> = {
 export type FilmRollStatus =
     | 'UNUSED'
     | 'SHOOTING'
+    | 'FINISHED'
     | 'PROCESSING'
     | 'PROCESSED';
 
@@ -357,8 +358,7 @@ export interface CreateFilmRollInput {
     film_type?: FilmType;
     process_type?: FilmProcessType | null;
     iso: number;
-    camera_id?: string;
-    status?: FilmRollStatus;
+    camera_id?: string | null;
     purchase_price?: number;
     lab_name?: string;
     processing_cost?: number;
@@ -369,13 +369,13 @@ export interface CreateFilmRollInput {
     frames_taken?: number;
     successful_photos?: number;
     notes?: string;
-    drive_folder_id?: string;
+    drive_folder_id?: string | null;
     cover_photo_id?: string | null;
 }
 
-export interface UpdateFilmRollInput extends Partial<CreateFilmRollInput> {
-    id: string;
-}
+export type UpdateFilmRollInput =
+    | (Partial<CreateFilmRollInput> & { id: string; status?: never })
+    | { id: string; status: FilmRollStatus };
 
 export interface CreateFilmMaintenanceInput {
     camera_id: string;
@@ -436,6 +436,7 @@ export interface FilmDashboardSummary {
 export const filmRollStatusConfig: Record<FilmRollStatus, { label: string; colorClass: string }> = {
     UNUSED: { label: 'Unused', colorClass: 'bg-bg-hover text-text-secondary border-border-default' },
     SHOOTING: { label: 'Shooting', colorClass: 'bg-accent-apricot/20 text-text-primary border-accent-apricot' },
+    FINISHED: { label: 'Finished', colorClass: 'bg-pastel-pink-soft text-text-primary' },
     PROCESSING: { label: 'Processing', colorClass: 'bg-accent-rose/10 text-accent-rose border-accent-rose/40' },
     PROCESSED: { label: 'Processed', colorClass: 'bg-accent-sage/20 text-text-primary border-accent-sage' },
 };

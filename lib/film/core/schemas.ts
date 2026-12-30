@@ -249,7 +249,7 @@ export function parseFilmRollCreate(body: unknown): FilmValidationResult<FilmRol
             process_type: isFilmProcessType(processType) ? processType : null,
             iso,
             camera_id: toNullableText(record.data.camera_id),
-            status: isFilmRollStatus(record.data.status) ? record.data.status : 'UNUSED',
+            status: 'UNUSED',
             purchase_price: toNonNegativeNumber(record.data.purchase_price),
             lab_name: toNullableText(record.data.lab_name),
             processing_cost: toNonNegativeNumber(record.data.processing_cost),
@@ -310,6 +310,9 @@ export function parseFilmRollUpdate(body: unknown): FilmValidationResult<FilmRol
     if (record.data.camera_id !== undefined) updates.camera_id = toNullableText(record.data.camera_id);
     if (record.data.status !== undefined) {
         if (!isFilmRollStatus(record.data.status)) return { error: 'Invalid status' };
+        if (Object.keys(record.data).some((key) => key !== 'id' && key !== 'status')) {
+            return { error: 'Change the stage separately from editing details' };
+        }
         updates.status = record.data.status;
     }
     if (record.data.purchase_price !== undefined) updates.purchase_price = toNonNegativeNumber(record.data.purchase_price);

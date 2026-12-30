@@ -50,8 +50,8 @@ describe('Drive sync frame count', () => {
         expect(roll.update).toHaveBeenCalledWith(expect.objectContaining({
             frames_taken: count,
             drive_folder_id: 'folder-1',
-            status: 'PROCESSED',
         }));
+        expect(roll.update.mock.calls[0][0]).not.toHaveProperty('status');
         expect(roll.eq.mock.calls).toEqual([['id', 'roll-1'], ['user_id', 'owner-1']]);
         expect(remove.in).toHaveBeenCalledWith('id', ['stale-photo']);
         expect(result).toEqual({ removedCount: 1 });

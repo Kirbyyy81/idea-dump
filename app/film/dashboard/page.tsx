@@ -26,7 +26,8 @@ import {
 import { AppShell } from '@/components/organisms/AppShell';
 import { getFilmDashboard } from '@/lib/film/core/client';
 import { Card } from '@/components/atoms/Card';
-import { FilmDashboardSummary, FilmRollStatus, filmRollStatusConfig } from '@/lib/types';
+import { FILM_ROLL_STATUSES } from '@/lib/film/core/constants';
+import { FilmDashboardSummary, filmRollStatusConfig } from '@/lib/types';
 import { formatCurrencyMYR } from '@/lib/utils';
 
 const chartColors = [
@@ -36,15 +37,6 @@ const chartColors = [
     'var(--chart-4)',
     'var(--chart-5)',
 ];
-
-const pipelineStatuses: FilmRollStatus[] = ['UNUSED', 'SHOOTING', 'PROCESSING', 'PROCESSED'];
-
-const pipelineLabels: Partial<Record<FilmRollStatus, string>> = {
-    UNUSED: 'Unused',
-    SHOOTING: 'Shooting',
-    PROCESSING: 'Processing',
-    PROCESSED: 'Processed',
-};
 
 function EmptyChart({ label = 'No data yet' }: { label?: string }) {
     return (
@@ -160,9 +152,9 @@ function KeeperGauge({ summary }: { summary: FilmDashboardSummary }) {
 }
 
 function PipelineCard({ summary }: { summary: FilmDashboardSummary }) {
-    const pipeline = pipelineStatuses.map((status) => ({
+    const pipeline = FILM_ROLL_STATUSES.map((status) => ({
         status,
-        label: pipelineLabels[status] ?? filmRollStatusConfig[status].label,
+        label: filmRollStatusConfig[status].label,
         count: summary.status_breakdown.find((entry) => entry.status === status)?.count ?? 0,
     }));
     const total = Math.max(summary.total_rolls, 1);

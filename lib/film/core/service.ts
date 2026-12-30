@@ -1,3 +1,4 @@
+import { filmStageActions } from '../rolls/workflow';
 import { filmCameraView, filmMaintenanceView, filmPhotoView, filmRollView, filmRollSummary } from './responses';
 import type { FilmDashboardSummary, FilmRoll } from '@/lib/types';
 import {
@@ -179,13 +180,18 @@ export async function createFilmRollForUser(userId: string, command: FilmRollCre
 }
 
 export async function updateFilmRollForUser(userId: string, command: FilmRollUpdateCommand) {
-    await requireFilmRoll(userId, command.id);
+    const roll = await requireFilmRoll(userId, command.id);
+    if (command.status && filmStageActions[roll.status]?.target !== command.status) {
+        throw new FilmServiceError('Stage changed or out of sequence. Refresh this page.', 409);
+    }
     if (command.camera_id) await requireFilmCamera(userId, command.camera_id);
     if (command.cover_photo_id) {
         const isRollPhoto = await findFilmRollPhotoForUser(userId, command.id, command.cover_photo_id);
         if (!isRollPhoto) throw new FilmServiceError('Cover photo not found for this roll', 404);
     }
-    return filmRollView(await updateFilmRoll(userId, command));
+    const updated = await updateFilmRoll(userId, command, roll.status);
+    if (!updated) throw new FilmServiceError('Film changed. Refresh this page.', 409);
+    return filmRollView(updated);
 }
 
 export async function deleteFilmRollForUser(userId: string, rollId: string) {

@@ -63,9 +63,28 @@ export const filmOpenApiPaths = {
     },
     put: {
         summary: 'Update a film roll',
-        description: 'Updates roll lifecycle, film metadata, shooting, cost, and single processing-summary fields.',
+        description: 'Edit details without status. To advance one stage send only id and status. Stage order is UNUSED, SHOOTING, FINISHED, PROCESSING, PROCESSED.',
+        requestBody: {
+            required: true,
+            content: { 'application/json': { schema: {
+                oneOf: [
+                    {
+                        type: 'object', required: ['id', 'status'], additionalProperties: false,
+                        properties: {
+                            id: { type: 'string', format: 'uuid' },
+                            status: { type: 'string', enum: ['SHOOTING', 'FINISHED', 'PROCESSING', 'PROCESSED'] },
+                        },
+                    },
+                    {
+                        type: 'object', required: ['id'], not: { required: ['status'] },
+                        properties: { id: { type: 'string', format: 'uuid' } },
+                    },
+                ],
+            } } },
+        },
         responses: {
             200: filmJsonResponse('Updated film roll', 'FilmRoll'),
+            409: { description: 'Stage changed or out of sequence' },
             400: { description: 'Validation error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
         },
     },
@@ -221,7 +240,7 @@ export const filmOpenApiPaths = {
             },
         },
         responses: {
-            200: { description: 'Sync counts only. Fetch the roll once to refresh its photos and frame count.', content: { 'application/json': { schema: {
+            200: { description: 'Sync preserves the film stage. Fetch the roll once to refresh its photos and frame count.', content: { 'application/json': { schema: {
                 type: 'object', properties: { data: { type: 'object', additionalProperties: false, required: ['synced_count', 'removed_count'], properties: {
                     synced_count: { type: 'integer' }, removed_count: { type: 'integer' },
                 } } },

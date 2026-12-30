@@ -13,15 +13,10 @@ export function getOpeningFilmRollStep(status: FilmRollStatus, hasSyncedPhotos: 
     return 'film';
 }
 
-export function getNextFilmRollStep(step: FilmRollStep): FilmRollStep {
-    const index = FILM_ROLL_STEPS.indexOf(step);
-    return FILM_ROLL_STEPS[Math.min(index + 1, FILM_ROLL_STEPS.length - 1)];
-}
-
-export function getStatusAfterSavingFilmRollStep(
-    step: FilmRollStep,
-    currentStatus: FilmRollStatus
-): FilmRollStatus {
-    if (currentStatus === 'PROCESSED') return currentStatus;
-    return step === 'film' ? 'PROCESSING' : 'PROCESSED';
-}
+export const filmStageActions: Record<FilmRollStatus, { label: string; target: FilmRollStatus } | null> = {
+    UNUSED: { label: 'Start shooting', target: 'SHOOTING' },
+    SHOOTING: { label: 'Finish shooting', target: 'FINISHED' },
+    FINISHED: { label: 'Send to lab', target: 'PROCESSING' },
+    PROCESSING: { label: 'Mark as processed', target: 'PROCESSED' },
+    PROCESSED: null,
+};

@@ -18,6 +18,7 @@
 - Route handlers authorize through `authorizeFilmJournal`, parse with `schemas.ts`, and delegate domain behavior to `service.ts`.
 - Repositories must scope every query and mutation to the authenticated user ID.
 - `client.ts` is browser-only. Do not import Supabase admin, server credentials, or server-only provider modules into it.
+- New rolls start unused. Only an explicit stage action advances them, one stage at a time. Keep status out of detail saves and Drive sync.
 - Keep normalization, workflow transitions, and validation pure where possible.
 - Build browser responses through the explicit field allowlists in `core/responses.ts`. Keep database records separate from the view types in `lib/types.ts`, and update the client and OpenAPI contract together.
 - Gallery and cover-photo previews use the authenticated photo image endpoint with `size=thumbnail`; original images load only when opened. Resolve expiring thumbnail links server-side, verify every redirect target, and keep browser caches private and varied by credentials.
