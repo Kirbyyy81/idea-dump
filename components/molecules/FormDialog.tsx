@@ -2,9 +2,12 @@
 
 import { ReactNode, useEffect, useId, useRef } from 'react';
 import { Button } from '@/components/atoms/Button';
+import { ArrowLeft, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-export function FormDialog({ title, children, onClose, busy = false }: {
+export function FormDialog({ title, children, onClose, busy = false, mobileSheet = false, onBack }: {
     title: string; children: ReactNode; onClose: () => void; busy?: boolean;
+    mobileSheet?: boolean; onBack?: () => void;
 }) {
     const panel = useRef<HTMLElement>(null);
     const closeRef = useRef(onClose);
@@ -17,7 +20,8 @@ export function FormDialog({ title, children, onClose, busy = false }: {
         const overflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         const frame = requestAnimationFrame(() => {
-            const target = panel.current?.querySelector<HTMLElement>('input:not([disabled]),button:not([disabled])') ?? panel.current;
+            const target = mobileSheet ? panel.current
+                : panel.current?.querySelector<HTMLElement>('input:not([disabled]),button:not([disabled])') ?? panel.current;
             target?.focus();
         });
         const keydown = (event: KeyboardEvent) => {
@@ -31,7 +35,7 @@ export function FormDialog({ title, children, onClose, busy = false }: {
             const first = controls[0];
             const last = controls[controls.length - 1];
             if (!first) { event.preventDefault(); panel.current.focus(); }
-            else if (event.shiftKey && (active === first || !panel.current.contains(active))) { event.preventDefault(); last.focus(); }
+            else if (event.shiftKey && (active === first || active === panel.current || !panel.current.contains(active))) { event.preventDefault(); last.focus(); }
             else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
         };
         document.addEventListener('keydown', keydown);
@@ -41,12 +45,23 @@ export function FormDialog({ title, children, onClose, busy = false }: {
             document.body.style.overflow = overflow;
             previous?.focus();
         };
-    }, []);
-    return <div className="fixed inset-0 z-40 flex items-center justify-center bg-overlay-backdrop p-3 sm:p-6">
+    }, [mobileSheet]);
+    return <div className={cn('fixed inset-0 z-40 flex justify-center bg-overlay-backdrop',
+        mobileSheet ? 'items-end md:items-center md:p-6' : 'items-center p-3 sm:p-6')}
+        onClick={event => { if (mobileSheet && !busy && event.target === event.currentTarget) onClose(); }}>
         <section ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1}
-            className="max-h-full min-w-0 w-full max-w-2xl overflow-y-auto rounded-lg border border-border-default bg-bg-surface p-5 shadow-subtle sm:p-6">
-            <div className="mb-5 flex items-center justify-between gap-3"><h2 id={titleId} className="text-lg font-bold">{title}</h2>
-                <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Close</Button></div>
+            className={cn('min-w-0 w-full overflow-y-auto border border-border-default bg-bg-surface shadow-subtle',
+                mobileSheet ? 'max-h-[90dvh] rounded-t-lg p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] focus:outline-none md:max-w-md md:rounded-lg md:p-6'
+                    : 'max-h-full max-w-2xl rounded-lg p-5 sm:p-6')}>
+            <div className="mb-5 flex items-center gap-3">
+                {onBack && <Button type="button" variant="ghost" aria-label="Back" className="size-11 p-0" onClick={onBack} disabled={busy}>
+                    <ArrowLeft size={20} aria-hidden="true" />
+                </Button>}
+                <h2 id={titleId} className="flex-1 text-lg font-bold">{title}</h2>
+                <Button type="button" variant="ghost" aria-label="Close" className={mobileSheet ? 'size-11 p-0' : undefined} onClick={onClose} disabled={busy}>
+                    {mobileSheet ? <X size={20} aria-hidden="true" /> : 'Close'}
+                </Button>
+            </div>
             {children}
         </section>
     </div>;

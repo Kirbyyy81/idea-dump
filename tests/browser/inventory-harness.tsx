@@ -10,7 +10,7 @@ import type { InventoryData } from '@/lib/types';
 async function render() {
     const data = await inventoryRequest<InventoryData>('/api/inventory');
     const path = window.location.pathname.split('/').at(-1);
-    const view = path === 'price-check' || path === 'purchases' || path === 'usage' ? path : 'shelf';
+    const view = path === 'price-check' || path === 'purchases' || path === 'usage' || path === 'quick-action' ? path : 'shelf';
     createRoot(document.getElementById('root')!).render(<AccessProvider access={{
         allowedModules: ['inventory'], canManageAccess: false, overrides: {}, role: 'owner', userId: 'fixture-owner',
         modules: [{ slug: 'inventory', label: 'Inventory', path: '/inventory', icon: 'Package', description: null, enabled: true, isAlwaysAllowed: false, isManaged: true, sortOrder: 86 }],

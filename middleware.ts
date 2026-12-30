@@ -72,7 +72,10 @@ export async function middleware(request: NextRequest) {
     if (!isPublicPath && !user) {
         const url = request.nextUrl.clone();
         url.pathname = '/login';
-        if (request.nextUrl.pathname === '/companion/pair') {
+        if (request.nextUrl.pathname === '/inventory/quick-action') {
+            url.search = '';
+            url.searchParams.set('next', request.nextUrl.pathname);
+        } else if (request.nextUrl.pathname === '/companion/pair') {
             url.search = '';
             url.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search);
         }
