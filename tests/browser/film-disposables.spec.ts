@@ -50,6 +50,10 @@ test('registers a disposable, filters the mixed shelf and advances manually afte
     await expect(page.getByText('Unused', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Start shooting' }).click();
     await expect(page.getByText('Shooting', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status')).toHaveText('Stage updated to Shooting.');
+    await page.getByRole('button', { name: 'Dismiss notification' }).click();
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Finish shooting' })).toBeEnabled();
     expect(updates[2]).toEqual({ id: 'new', status: 'SHOOTING' });
     await page.goto('/film');
     const cameras = page.getByRole('link', { name: /disposable camera$/ });

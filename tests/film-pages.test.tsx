@@ -6,7 +6,7 @@ import FilmJournalPage from '@/app/film/page';
 import FilmRollDetailPage from '@/app/film/rolls/[id]/page';
 
 const push = vi.fn();
-const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
+const alerts = { showSuccess: vi.fn(), showSuccessToast: vi.fn(), showError: vi.fn() };
 const params = new URLSearchParams();
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ push }),
@@ -166,11 +166,15 @@ describe('film detail actions', () => {
         const saved = JSON.parse(String(requests.mock.calls[1][1]?.body));
         expect(saved).toMatchObject({ frames_taken: 39, exposures: 39, camera_id: null });
         expect(saved).not.toHaveProperty('status');
+        alerts.showSuccess.mockClear();
         fireEvent.click(screen.getByText('Start shooting'));
         await screen.findByText('Finish shooting');
+        expect(alerts.showSuccessToast).toHaveBeenCalledWith('Stage updated to Shooting.');
         expect(JSON.parse(String(requests.mock.calls.at(-1)?.[1]?.body))).toEqual({ id: 'one', status: 'SHOOTING' });
         fireEvent.click(screen.getByText('Finish shooting'));
         await screen.findByText('Send to lab');
+        expect(alerts.showSuccessToast).toHaveBeenLastCalledWith('Stage updated to Finished.');
+        expect(alerts.showSuccess).not.toHaveBeenCalled();
         expect(screen.getByDisplayValue('FunSaver')).toBeTruthy();
     });
 
@@ -181,6 +185,7 @@ describe('film detail actions', () => {
         render(<FilmRollDetailPage />);
         fireEvent.click(await screen.findByText('Send to lab'));
         await screen.findByText('Refresh this page');
+        expect(alerts.showSuccessToast).not.toHaveBeenCalled();
         expect(screen.getByText('Send to lab')).toBeTruthy();
         expect(screen.getByDisplayValue('Gold 200')).toBeTruthy();
     });
