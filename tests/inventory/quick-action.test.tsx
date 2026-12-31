@@ -45,7 +45,7 @@ it('wraps keyboard focus inside the sheet and distinguishes the backdrop from th
     expect(document.activeElement).toBe(sheet().getByRole('button', { name: 'Start using' }));
     fireEvent.click(panel);
     expect(mocks.replace).not.toHaveBeenCalled();
-    fireEvent.click(panel.parentElement!);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss dialog' }));
     expect(mocks.replace).toHaveBeenCalledWith('/inventory');
 });
 

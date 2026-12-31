@@ -280,6 +280,17 @@ test('quick actions open from a shelf tag and lead to the receiving cart', async
     expect(commands).toEqual([]);
 });
 
+test('quick actions dismiss from the backdrop without changing stock', async ({ page }) => {
+    const { commands } = await setup(page);
+    await page.goto('/inventory/quick-action');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('heading', { name: 'Inventory' }).click();
+    await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss dialog' }).click({ position: { x: 8, y: 8 } });
+    await expect(page).toHaveURL(/\/inventory$/);
+    expect(commands).toEqual([]);
+});
+
 test('quick actions search unopened stock and start one unit only after confirmation', async ({ page }, info) => {
     await page.clock.setFixedTime(new Date('2026-10-03T12:00:00+08:00'));
     const data = structuredClone(inventoryFixture);

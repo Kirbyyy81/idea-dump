@@ -47,8 +47,9 @@ export function FormDialog({ title, children, onClose, busy = false, mobileSheet
         };
     }, [mobileSheet]);
     return <div className={cn('fixed inset-0 z-40 flex justify-center bg-overlay-backdrop',
-        mobileSheet ? 'items-end md:items-center md:p-6' : 'items-center p-3 sm:p-6')}
-        onClick={event => { if (mobileSheet && !busy && event.target === event.currentTarget) onClose(); }}>
+        mobileSheet ? 'items-end md:items-center md:p-6' : 'items-center p-3 sm:p-6')}>
+        {mobileSheet && <button type="button" tabIndex={-1} aria-label="Dismiss dialog"
+            className="absolute inset-0 -z-10 bg-transparent" disabled={busy} onClick={onClose} />}
         <section ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1}
             className={cn('min-w-0 w-full overflow-y-auto border border-border-default bg-bg-surface shadow-subtle',
                 mobileSheet ? 'max-h-[90dvh] rounded-t-lg p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] focus:outline-none md:max-w-md md:rounded-lg md:p-6'
