@@ -17,7 +17,7 @@ export function NotificationPatternsPanel() {
     const [error,setError]=useState('');
     const [loading,setLoading]=useState(false);
     const [pending,setPending]=useState<string|null>(null);
-    const [editing,setEditing]=useState<NotificationPattern | null | undefined>(undefined);
+    const [editing,setEditing]=useState<NotificationPattern | 'new' | null | undefined>(undefined);
     const generation=useRef(0);
     const load=useCallback(async (signal?:AbortSignal)=>{
         const current=++generation.current;
@@ -40,7 +40,7 @@ export function NotificationPatternsPanel() {
         } catch(e) { setError(e instanceof Error ? e.message : 'Could not update pattern'); }
         finally { setPending(null); }
     }
-    function openEditor(pattern: NotificationPattern | null, trigger: HTMLButtonElement) {
+    function openEditor(pattern: NotificationPattern | 'new' | null, trigger: HTMLButtonElement) {
         trigger.focus({ preventScroll: true });
         setEditing(pattern);
     }
@@ -63,6 +63,7 @@ export function NotificationPatternsPanel() {
                     options={sources.map(source => ({ value: source.id, label: source.name }))} disabled={busy || editing !== undefined} />
             </div>
             <div className="flex flex-wrap gap-2">
+                <Button disabled={busy || !sourceId} onClick={event => openEditor('new', event.currentTarget)}>Add pattern</Button>
                 <Button variant="secondary" disabled={busy || !sourceId} onClick={event => openEditor(null, event.currentTarget)}>Add ignore rule</Button>
                 <Button variant="ghost" disabled={busy || !sourceId} onClick={() => void load()}>Refresh patterns</Button>
             </div>
@@ -71,8 +72,10 @@ export function NotificationPatternsPanel() {
         {error ? <p role="alert" className="mt-3 text-sm text-error">{error}</p> : null}
         {!loading && !error && !patterns.length ? <p className="mt-3 text-sm text-text-muted">{sourceId ? 'No notification patterns yet.' : 'Add a Finance source to manage notification patterns.'}</p> : null}
         {patterns.length ? <NotificationPatternList patterns={patterns} disabled={busy} onEdit={openEditor} onToggle={(pattern, active) => void toggle(pattern, active)} /> : null}
-        {editing!==undefined && (editing && editing.definition.action!=='ignore'
-            ? <NotificationPatternForm sourceId={sourceId} pattern={editing} onClose={closeEditor} onSaved={refreshAfterSave} />
+        {editing!==undefined && (editing==='new' || (editing && editing.definition.action!=='ignore')
+            ? <NotificationPatternForm sourceId={sourceId} pattern={editing==='new'?undefined:editing}
+                packages={Array.from(new Set(['*', ...patterns.map(pattern=>pattern.source_package)]))}
+                onClose={closeEditor} onSaved={refreshAfterSave} />
             : <NotificationIgnoreRuleForm sourceId={sourceId} pattern={editing ?? undefined} onClose={closeEditor} onSaved={refreshAfterSave} />)}
     </div>;
 }

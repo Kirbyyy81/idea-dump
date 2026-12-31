@@ -1,10 +1,10 @@
 import { normalizeForeignAmount, normalizeForeignCurrency } from '@/lib/finance/transactions/foreignCurrency';
 import type { FinanceNotificationField, FinanceNotificationPattern, FinanceNotificationPatternDefinition, FinanceNotificationExtractionTrace } from '@/lib/types';
 import { normalizeFinanceNotificationText as normalize } from './normalization';
-import { normalizeFinanceDate, toPositiveFinanceAmount, MAX_FINANCE_NOTES_LENGTH } from '@/lib/finance/core/values';
+import { normalizeFinanceDate, toPositiveFinanceAmount, MAX_FINANCE_NOTES_LENGTH, MAX_FINANCE_MERCHANT_LENGTH } from '@/lib/finance/core/values';
 import { toIsoDate } from '@/shared/date';
 
-export const notificationFields: FinanceNotificationField[] = ['amount', 'direction', 'merchant', 'payee_name', 'transaction_date', 'reference_number', 'foreign_amount', 'foreign_currency', 'notes'];
+export const notificationFields: FinanceNotificationField[] = ['amount', 'direction', 'merchant', 'payee_name', 'transaction_date', 'reference_number', 'foreign_amount', 'foreign_currency', 'notes', 'category_id'];
 export const moneyToken = '(?:RM|MYR)\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)\\.\\d{2})(?!\\d|\\.\\d)';
 export const dateToken = '(?:20\\d{2}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]20\\d{2}|\\d{1,2}\\s+[A-Za-z]+\\s+20\\d{2})';
 // The pattern can recognize an invalid amount without treating it as a domestic payment.
@@ -45,7 +45,7 @@ export function validNotificationDefinition(input: unknown): input is FinanceNot
         && Object.keys(d).length === 4 && Array.isArray(d.parts) && d.parts.length === 1
         && typeof d.parts[0] === 'string' && d.parts[0].length >= 4 && d.parts[0].length <= 120
         && !/[\u0000-\u001f]/.test(d.parts[0]) && normalize(d.parts[0]) === d.parts[0];
-    if (Object.keys(d).some(k => !['version','parts','direction','trailing_sentence','match'].includes(k))
+    if (Object.keys(d).some(k => !['version','parts','direction','trailing_sentence','match','fixed_merchant','category_id'].includes(k))
         || d.version !== 1 || !Array.isArray(d.parts) || d.parts.length < 1 || d.parts.length > 24
         || JSON.stringify(d).length > 4096 || (d.direction !== undefined && !['income','expense'].includes(d.direction))
         || (d.match !== undefined && d.match !== 'contains')
@@ -77,7 +77,15 @@ export function validNotificationDefinition(input: unknown): input is FinanceNot
             if (i && typeof d.parts[i-1] !== 'string') return false;
         }
     }
-    if (seenKinds.has('foreign_money') && (!seen.has('amount') || !(seen.has('merchant') || seen.has('payee_name')))) return false;
+    if ('fixed_merchant' in d) {
+        const name = d.fixed_merchant;
+        if (typeof name !== 'string' || !name || name !== name.trim() || name.length > MAX_FINANCE_MERCHANT_LENGTH
+            || /[\u0000-\u001f\u007f]/.test(name) || d.match || d.trailing_sentence
+            || !seen.has('amount') || seen.has('merchant') || seen.has('payee_name')) return false;
+    }
+    if ('category_id' in d && (!d.fixed_merchant || typeof d.category_id !== 'string'
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(d.category_id))) return false;
+    if (seenKinds.has('foreign_money') && (!seen.has('amount') || !(d.fixed_merchant || seen.has('merchant') || seen.has('payee_name')))) return false;
     return (literalLength >= 4 || (d.match === 'contains' && d.parts.length === 1 && typeof d.parts[0] !== 'string' && d.parts[0].kind === 'date')) && literalLength <= 500 && !(seen.has('merchant') && seen.has('payee_name'));
 }
 function escape(value: string) { return value.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&'); }
@@ -106,6 +114,8 @@ export function extractNotificationPattern(definition: FinanceNotificationPatter
                 : p.kind === 'reference' ? value.toUpperCase() : value;
     });
     if (definition.direction) values.direction = definition.direction;
+    if (definition.fixed_merchant) values.merchant = definition.fixed_merchant;
+    if (definition.category_id) values.category_id = definition.category_id;
     if ('merchant' in values) values.payee_name = null;
     else if ('payee_name' in values) values.merchant = null;
     return values;
@@ -126,6 +136,9 @@ export function matchesNotificationIgnoreRule(parts: string[], patterns: Finance
 }
 export function applyNotificationPatterns(raw: string, patterns: FinanceNotificationPattern[], scope: {userId?: string; sourceId: string; sourcePackage: string}) {
     const active = activeNotificationPatterns(patterns, scope);
+    // Equal values keep the last matching revision. Retain explicit assignments
+    // even when a more general pattern recognizes the same value.
+    active.sort((a,b) => Number(Boolean(a.definition.fixed_merchant)) - Number(Boolean(b.definition.fixed_merchant)));
     const values: Partial<Record<FinanceNotificationField, string | number | null>> = {};
     const trace: FinanceNotificationExtractionTrace = { version: 1, fields: {}, conflicts: [] };
     for (const pattern of active) {

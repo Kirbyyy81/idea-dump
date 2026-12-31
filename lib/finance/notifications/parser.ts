@@ -28,6 +28,8 @@ export function parseFinanceNotification(event: FinanceNotificationEventInput, p
     // Multiple monetary values never become a confident transaction through a template.
     if (amounts.length === 1) Object.assign(payload,extracted.values);
     else { extracted.trace.fields = {}; extracted.trace.conflicts = []; }
+    if (payload.category_id && payload.merchant) payload.category_assignment = { origin: 'manual' };
+    else payload.category_id = null;
     const capturedForeign = 'foreign_amount' in extracted.values;
     const foreignSpans = notificationForeignMoneySpans(body).filter(span => {
         // A domestic merchant such as "AUD 23 Cafe" is not a conversion.
