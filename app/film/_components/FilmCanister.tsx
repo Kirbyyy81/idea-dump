@@ -89,10 +89,10 @@ function FilmCoverFallback({
                     <Image
                         src={labelImage}
                         alt={`${roll.brand} ${roll.film_name} label`}
-                        fill
-                        sizes={`${Math.ceil((upright ? 92 : 183) * 200 / width)}px`}
+                        width={200}
+                        height={200}
                         unoptimized
-                        className="max-w-none object-fill"
+                        className="absolute max-w-none object-fill"
                         style={{
                             left: `${-left / width * 100}%`,
                             top: `${-top / height * 100}%`,

@@ -1,5 +1,5 @@
 import type { FilmRoll } from '@/lib/types';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFilmRollCreate, parseFilmRollUpdate } from '@/lib/film/core/schemas';
 import { filmStageActions } from '@/lib/film/rolls/workflow';
 import { normalizeFilmRollStatus, getStoredFilmRollStatuses } from '@/lib/film/rolls/status';
@@ -12,6 +12,26 @@ vi.mock('@/lib/film/core/repository', () => ({
 }));
 
 describe('film stages', () => {
+    beforeEach(() => vi.resetAllMocks());
+
+    it.each([
+        ['DISPOSABLE', { camera_id: 'slr' }, 'Disposable cameras cannot be assigned to another camera'],
+        ['ROLL', { has_flash: false }, 'Flash is only for disposable cameras'],
+    ] as const)('rejects incompatible fields when editing a %s', async (product_type, fields, error) => {
+        vi.mocked(findFilmRollForUser).mockResolvedValue({ id: 'roll', product_type, status: 'UNUSED' } as FilmRoll);
+        await expect(updateFilmRollForUser('owner', { id: 'roll', ...fields })).rejects.toThrow(error);
+        expect(updateFilmRoll).not.toHaveBeenCalled();
+    });
+
+    it('reports a conflict when photo sync finishes before a lab edit is written', async () => {
+        vi.mocked(findFilmRollForUser).mockResolvedValue({ id: 'roll', status: 'FINISHED', product_type: 'ROLL' } as FilmRoll);
+        vi.mocked(updateFilmRoll).mockResolvedValue(null);
+        await expect(updateFilmRollForUser('owner', { id: 'roll', lab_name: 'Lab' })).rejects.toMatchObject({ status: 409 });
+        expect(updateFilmRoll).toHaveBeenCalledWith('owner', {
+            id: 'roll', lab_name: 'Lab', status: 'PROCESSING',
+        }, 'FINISHED');
+    });
+
     it('starts unused even with a camera, frames and a legacy automatic status', () => {
         expect(parseFilmRollCreate({
             brand: 'Kodak', film_name: 'Gold', format: '35mm', iso: 200,

@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient }));
 
-import { syncFilmDriveImages } from '@/lib/film/core/repository';
+import { syncFilmDriveImages, updateFilmRoll } from '@/lib/film/core/repository';
 import { listDriveImages } from '@/lib/film/integrations/google';
 
 function query(result: { data?: unknown; error?: unknown } = {}) {
     const promise = Promise.resolve({ data: null, error: null, ...result });
     return {
+        maybeSingle: vi.fn().mockReturnValue(promise),
         select: vi.fn().mockReturnThis(),
         upsert: vi.fn().mockReturnThis(),
         update: vi.fn().mockReturnThis(),
@@ -33,6 +34,26 @@ const imageFile = (index: number) => ({
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
+
+describe('film edits during Drive sync', () => {
+    it('guards stage changes by the previous stage and owner so a sync cannot be rolled back', async () => {
+        const write = query({ data: null });
+        mocks.createAdminClient.mockReturnValue({ from: () => write });
+        const result = await updateFilmRoll('owner', { id: 'one', lab_name: 'Lab', status: 'PROCESSING' }, 'FINISHED');
+        expect(write.eq.mock.calls).toEqual([['id', 'one'], ['user_id', 'owner']]);
+        expect(write.in).toHaveBeenCalledWith('status', ['FINISHED']);
+        expect(result).toBeNull();
+    });
+
+    it('allows an ordinary edit to keep the new stage returned by the database', async () => {
+        const write = query({ data: { id: 'one', status: 'PROCESSED', notes: 'Trip' } });
+        mocks.createAdminClient.mockReturnValue({ from: () => write });
+        const result = await updateFilmRoll('owner', { id: 'one', notes: 'Trip' }, 'FINISHED');
+        expect(write.in).not.toHaveBeenCalled();
+        expect(write.update.mock.calls[0][0]).not.toHaveProperty('status');
+        expect(result).toMatchObject({ notes: 'Trip', status: 'PROCESSED' });
+    });
+});
 
 describe('Drive sync frame count', () => {
     it.each([0, 1, 24, 36])('saves %i frames and marks only nonempty syncs processed', async (count) => {
