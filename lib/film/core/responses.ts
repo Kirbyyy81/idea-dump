@@ -39,6 +39,9 @@ export function filmRollView(value: FilmRollView): FilmRollView {
     return {
         id: value.id,
         camera_id: value.camera_id,
+        product_type: value.product_type,
+        exposures: value.exposures,
+        has_flash: value.has_flash,
         film_name: value.film_name,
         brand: value.brand,
         format: value.format,
@@ -47,6 +50,7 @@ export function filmRollView(value: FilmRollView): FilmRollView {
         iso: value.iso,
         status: value.status,
         purchase_price: value.purchase_price,
+        purchase_date: value.purchase_date,
         lab_name: value.lab_name,
         processing_cost: value.processing_cost,
         scanning_cost: value.scanning_cost,
@@ -67,6 +71,9 @@ export function filmRollSummary(value: FilmRollSummary): FilmRollSummary {
     return {
         id: value.id,
         camera_id: value.camera_id,
+        product_type: value.product_type,
+        exposures: value.exposures,
+        has_flash: value.has_flash,
         film_name: value.film_name,
         brand: value.brand,
         format: value.format,

@@ -24,7 +24,7 @@ export function StatsCards({ roll }: StatsCardsProps) {
             </Card>
             <Card className="p-5">
                 <p className="text-sm text-text-muted">Frames</p>
-                <p className="mt-2 text-2xl font-extrabold">{roll.frames_taken}</p>
+                <p className="mt-2 text-2xl font-extrabold">{roll.frames_taken}{roll.exposures ? ' / ' + roll.exposures : ''}</p>
             </Card>
             <Card className="p-5">
                 <p className="text-sm text-text-muted">Cost / Frame</p>

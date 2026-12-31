@@ -1,11 +1,13 @@
-// Stock film catalogue derived from the canister label images in public/film-labels.
-// Each entry slug matches a file public/film-labels/<slug>.webp.
+import type { FilmProductType } from '@/lib/types';
+
+// Film labels and single-use camera photos are bundled separately.
 // Films keep their commonly printed display names; brand values are the canister maker.
 
 export interface FilmCatalogEntry {
     brand: string;
     name: string;
     slug: string;
+    disposable?: { image: string; exposures: number; flash: boolean };
     iso: number;
     process: 'C41' | 'E6' | 'BW' | 'ECN2';
 }
@@ -49,7 +51,8 @@ export const FILM_CATALOG: FilmCatalogEntry[] = [
     { brand: 'Fujifilm', name: 'Neopan Acros 100 II', slug: 'fuji-acros-100-ii-v2', iso: 100, process: 'BW' },
     { brand: 'Fujifilm', name: 'Pro 400H', slug: 'fuji-pro-400h-120-v2', iso: 400, process: 'C41' },
     { brand: 'Fujifilm', name: 'Provia 100F', slug: 'fuji-provia-100f-v3', iso: 100, process: 'E6' },
-    { brand: 'Fujifilm', name: 'Simple Ace', slug: 'fuji-simple-ace', iso: 400, process: 'C41' },
+    { brand: 'Fujifilm', name: 'QuickSnap Flash 400', slug: 'fuji-quicksnap', disposable: { image: '/film-cameras/fujifilm-quicksnap.webp', exposures: 27, flash: true }, iso: 400, process: 'C41' },
+    { brand: 'Fujifilm', name: 'Simple Ace', slug: 'fuji-simple-ace', disposable: { image: '/film-cameras/fujifilm-simple-ace.webp', exposures: 27, flash: true }, iso: 400, process: 'C41' },
     { brand: 'Fujifilm', name: 'Super G Ace 400', slug: 'fuji-super-g-ace-400', iso: 400, process: 'C41' },
     { brand: 'Fujifilm', name: 'Superia Premium 400', slug: 'fuji-superia-premium-400-v2', iso: 400, process: 'C41' },
     { brand: 'Fujifilm', name: 'Superia X-TRA 400', slug: 'fuji-superia-xtra-400', iso: 400, process: 'C41' },
@@ -95,7 +98,7 @@ export const FILM_CATALOG: FilmCatalogEntry[] = [
     { brand: 'Kodak', name: 'Ektachrome 100VS', slug: 'kodak-ektachrome-100vs', iso: 100, process: 'E6' },
     { brand: 'Kodak', name: 'Ektachrome E100', slug: 'kodak-ektachrome-e100-v2', iso: 100, process: 'E6' },
     { brand: 'Kodak', name: 'Ektar 100', slug: 'kodak-ektar-100-v2', iso: 100, process: 'C41' },
-    { brand: 'Kodak', name: 'Funsaver', slug: 'kodak-funsaver', iso: 800, process: 'C41' },
+    { brand: 'Kodak', name: 'FunSaver', slug: 'kodak-funsaver', disposable: { image: '/film-cameras/kodak-funsaver.jpg', exposures: 27, flash: true }, iso: 800, process: 'C41' },
     { brand: 'Kodak', name: 'Gold 100', slug: 'kodak-gold-100', iso: 100, process: 'C41' },
     { brand: 'Kodak', name: 'Gold 200', slug: 'kodak-gold-200-v2', iso: 200, process: 'C41' },
     { brand: 'Kodak', name: 'Kodacolor 100', slug: 'kodak-kodacolor-100', iso: 100, process: 'C41' },
@@ -139,12 +142,17 @@ export const FILM_CATALOG: FilmCatalogEntry[] = [
     { brand: 'Yue Films', name: 'Crystal 500T 5219', slug: 'yue-films-crystal-500t-5219', iso: 500, process: 'ECN2' },
 ];
 
-export function filmCatalogBrands(): string[] {
-    return [...new Set(FILM_CATALOG.map((entry) => entry.brand))];
+export function filmCatalogForProduct(product: FilmProductType) {
+    return FILM_CATALOG.filter(entry => product === 'DISPOSABLE' ? entry.disposable : !entry.disposable);
 }
 
-export function filmCatalogByBrand(brand: string): FilmCatalogEntry[] {
-    return FILM_CATALOG.filter((entry) => entry.brand === brand);
+export function getDisposableCameraImage(brand: string, model: string) {
+    const key = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const maker = key(brand) === 'fuji' ? 'fujifilm' : key(brand);
+    const name = ['quicksnap', 'quicksnap400'].includes(key(model)) ? 'quicksnapflash400' : key(model);
+    return FILM_CATALOG.find(entry =>
+        entry.disposable && key(entry.brand) === maker && key(entry.name) === name
+    )?.disposable?.image;
 }
 
 export function findFilmCatalogEntry(brand: string, name: string): FilmCatalogEntry | undefined {
@@ -216,5 +224,7 @@ export function getFilmLabelImageUrl(slug: string): string {
 
 export function getFilmLabelImageForRoll(brand: string, filmName: string): string | null {
     const entry = findFilmCatalogEntryLoose(brand, filmName);
-    return entry ? getFilmLabelImageUrl(entry.slug) : null;
+    // Preserve the original shelf art for legacy camera-linked rolls.
+    if (!entry || entry.slug === 'fuji-quicksnap') return null;
+    return getFilmLabelImageUrl(entry.slug);
 }

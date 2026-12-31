@@ -23,7 +23,7 @@ import { getStoredFilmRollStatuses, normalizeFilmRoll } from '../rolls/status';
 
 const FILM_ROLL_RELATIONS = '*';
 const FILM_PHOTO_DISPLAY = 'id,name,mime_type,web_view_link,width,height,is_favorite';
-const FILM_ROLL_SUMMARY = 'id,camera_id,film_name,brand,format,film_type,process_type,iso,status,purchase_price,location_name,frames_taken,notes,cover_photo_id,cover_image_path,updated_at,camera:dim_film_cameras(name)';
+const FILM_ROLL_SUMMARY = 'id,product_type,exposures,has_flash,camera_id,film_name,brand,format,film_type,process_type,iso,status,purchase_price,location_name,frames_taken,notes,cover_photo_id,cover_image_path,updated_at,camera:dim_film_cameras(name)';
 
 export interface FilmPhotoFile {
     drive_file_id: string;
@@ -234,19 +234,19 @@ export async function createFilmRoll(userId: string, command: FilmRollCreateComm
     return normalizeFilmRoll(data) as FilmRoll;
 }
 
-export async function updateFilmRoll(userId: string, command: FilmRollUpdateCommand): Promise<FilmRoll> {
+export async function updateFilmRoll(userId: string, command: FilmRollUpdateCommand, currentStatus: FilmRoll['status']) {
     const { id, ...updates } = command;
     const admin = createAdminClient();
-    const { data, error } = await admin
+    let request = admin
         .from('film_rolls')
         .update({ ...updates, updated_at: new Date().toISOString() })
         .eq('id', id)
-        .eq('user_id', userId)
-        .select(FILM_ROLL_RELATIONS)
-        .single();
+        .eq('user_id', userId);
+    if (updates.status) request = request.in('status', getStoredFilmRollStatuses(currentStatus));
+    const { data, error } = await request.select(FILM_ROLL_RELATIONS).maybeSingle();
 
     if (error) throw error;
-    return normalizeFilmRoll(data) as FilmRoll;
+    return data ? normalizeFilmRoll(data) as FilmRoll : null;
 }
 
 export async function deleteFilmRoll(userId: string, rollId: string): Promise<boolean> {
@@ -454,7 +454,7 @@ export async function syncFilmDriveImages(
         .update({
             drive_folder_id: command.folder_id,
             frames_taken: currentDriveFileIds.size,
-            status: 'PROCESSED',
+            ...(currentDriveFileIds.size > 0 ? { status: 'PROCESSED' } : {}),
             updated_at: now,
         })
         .eq('id', command.film_roll_id)

@@ -9,6 +9,7 @@ import {
     FilmCameraView as FilmCamera,
     FilmRollSummary as FilmRoll,
     FilmRollStatus,
+    FilmProductType,
     filmRollStatusConfig,
 } from '@/lib/types';
 import { listFilmCameras, listFilmRolls } from '@/lib/film/core/client';
@@ -25,6 +26,7 @@ export default function FilmJournalPage() {
     const [cameras, setCameras] = useState<FilmCamera[]>([]);
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState<FilmRollStatus | 'all'>('all');
+    const [product, setProduct] = useState<FilmProductType | 'all'>('all');
     const [cameraId, setCameraId] = useState('');
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -50,6 +52,7 @@ export default function FilmJournalPage() {
     const filteredRolls = useMemo(() => {
         const needle = query.trim().toLowerCase();
         return rolls.filter((roll) => {
+            if (product !== 'all' && (roll.product_type ?? 'ROLL') !== product) return false;
             if (status !== 'all' && roll.status !== status) return false;
             if (cameraId && roll.camera_id !== cameraId) return false;
             if (!needle) return true;
@@ -59,7 +62,8 @@ export default function FilmJournalPage() {
                 .toLowerCase()
                 .includes(needle);
         });
-    }, [cameraId, query, rolls, status]);
+    }, [cameraId, product, query, rolls, status]);
+    const containsCameras = rolls.some(roll => roll.product_type === 'DISPOSABLE');
 
     if (isLoading) {
         return (
@@ -86,10 +90,10 @@ export default function FilmJournalPage() {
                                     <Film size={19} />
                                     <h2 id="roll-library-title" className="text-lg font-bold !text-text-on-dark">Roll Library</h2>
                                 </div>
-                                <span className="shrink-0 text-sm text-nav-text-muted">{filteredRolls.length} of {rolls.length} rolls</span>
+                                <span className="shrink-0 text-sm text-nav-text-muted">{filteredRolls.length} of {rolls.length} {containsCameras ? 'items' : 'rolls'}</span>
                             </div>
-                            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap xl:justify-end">
-                                <div className="relative min-w-0 flex-1 xl:w-[340px] xl:flex-none">
+                            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap xl:justify-end">
+                                <div className="relative min-w-0 flex-1 xl:min-w-48">
                                     <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={16} />
                                     <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className="pl-9 pr-9" />
                                     {query && (
@@ -104,6 +108,20 @@ export default function FilmJournalPage() {
                                     )}
                                 </div>
                                 <Select
+                                    ariaLabel="Product type"
+                                    value={product}
+                                    onChange={value => {
+                                        setProduct(value as FilmProductType | 'all');
+                                        if (value === 'DISPOSABLE') setCameraId('');
+                                    }}
+                                    className="w-full sm:min-w-52 sm:flex-1 xl:w-52 xl:flex-none"
+                                    options={[
+                                        { value: 'all', label: 'All products' },
+                                        { value: 'ROLL', label: 'Film rolls' },
+                                        { value: 'DISPOSABLE', label: 'Disposable cameras' },
+                                    ]}
+                                />
+                                <Select
                                     value={status}
                                     onChange={(nextValue) => setStatus(nextValue as FilmRollStatus | 'all')}
                                     className="w-full sm:min-w-48 sm:flex-1 xl:w-48 xl:flex-none"
@@ -116,6 +134,7 @@ export default function FilmJournalPage() {
                                     ]}
                                 />
                                 <Select
+                                    disabled={product === 'DISPOSABLE'}
                                     value={cameraId}
                                     onChange={setCameraId}
                                     className="w-full sm:min-w-48 sm:flex-1 xl:w-48 xl:flex-none"
@@ -130,7 +149,7 @@ export default function FilmJournalPage() {
                     {filteredRolls.length === 0 ? (
                         <div className="px-6 py-20 text-center text-nav-text-muted">
                             <Film className="mx-auto mb-4 opacity-60" size={38} />
-                            <p>{rolls.length ? 'No rolls match these filters.' : 'No rolls yet.'}</p>
+                            <p>{rolls.length ? 'No matches for these filters.' : 'No rolls yet.'}</p>
                             <div className="mt-4"><AddRollLink /></div>
                         </div>
                     ) : (

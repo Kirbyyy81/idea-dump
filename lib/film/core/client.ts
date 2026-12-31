@@ -7,6 +7,8 @@ import type {
     FilmPhotoView as FilmPhoto,
     FilmRollView as FilmRoll,
     FilmRollSummary,
+    CreateFilmRollInput,
+    UpdateFilmRollInput,
 } from '@/lib/types';
 
 interface FilmResponse<T> {
@@ -88,11 +90,11 @@ export function getFilmRoll(rollId: string) {
     return requestFilm<FilmRoll>(`/api/film/rolls/${encodeURIComponent(rollId)}`);
 }
 
-export function createFilmRoll(input: object) {
+export function createFilmRoll(input: CreateFilmRollInput) {
     return requestFilm<FilmRoll>('/api/film/rolls', jsonRequest('POST', input));
 }
 
-export function updateFilmRoll(input: object) {
+export function updateFilmRoll(input: UpdateFilmRollInput) {
     return requestFilm<FilmRoll>('/api/film/rolls', jsonRequest('PUT', input));
 }
 

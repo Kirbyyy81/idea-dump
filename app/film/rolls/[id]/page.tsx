@@ -4,7 +4,7 @@
 
 import { ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { ExternalLink, FolderSync, Heart, Save, Star, X } from 'lucide-react';
 import { AppShell } from '@/components/organisms/AppShell';
 import { Button } from '@/components/atoms/Button';
@@ -42,22 +42,16 @@ import {
 } from '@/lib/film/core/client';
 import { cn } from '@/lib/utils';
 import {
-    getNextFilmRollStep,
+    filmStageActions,
+    type FilmRollStep,
     getOpeningFilmRollStep,
-    getStatusAfterSavingFilmRollStep,
     isFilmRollStep,
 } from '@/lib/film/rolls/workflow';
 import { StepStepper } from './_components/StepStepper';
 import { FilmPhotoImage } from '../../_components/FilmPhotoImage';
+import { FilmProductFields } from '../../_components/FilmProductFields';
+import { DisposableCameraImage } from '../../_components/DisposableCameraImage';
 import { StatsCards } from './_components/StatsCards';
-
-function getTodayInputDate() {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
 
 function getOptionalMoneyFormValue(value: number | null | undefined) {
     return Number(value || 0) > 0 ? String(value) : '';
@@ -65,20 +59,22 @@ function getOptionalMoneyFormValue(value: number | null | undefined) {
 
 function getRollForm(roll: FilmRoll) {
     return {
+        exposures: roll.exposures?.toString() ?? '',
+        has_flash: roll.has_flash ?? null,
+        purchase_date: roll.purchase_date ?? '',
         film_name: roll.film_name,
         brand: roll.brand,
         format: roll.format,
         film_type: roll.film_type ?? 'NEGATIVE',
-        process_type: roll.process_type ?? '',
+        process_type: roll.process_type ?? ('' as const),
         iso: String(roll.iso),
         camera_id: roll.camera_id ?? '',
-        status: roll.status,
         purchase_price: String(roll.purchase_price ?? 0),
         lab_name: roll.lab_name ?? '',
         processing_cost: getOptionalMoneyFormValue(roll.processing_cost),
         scanning_cost: getOptionalMoneyFormValue(roll.scanning_cost),
         shipping_cost: getOptionalMoneyFormValue(roll.shipping_cost),
-        processing_date: roll.processing_date ?? getTodayInputDate(),
+        processing_date: roll.processing_date ?? '',
         frames_taken: String(roll.frames_taken ?? 0),
         successful_photos: String(roll.successful_photos ?? 0),
         location_name: roll.location_name ?? '',
@@ -102,7 +98,8 @@ export default function FilmRollDetailPage() {
 function RollDetailContent() {
     const params = useParams();
     const rollId = params.id as string;
-    const router = useRouter();
+    const [openingStep, setOpeningStep] = useState<FilmRollStep>();
+    const [isAdvancing, setIsAdvancing] = useState(false);
     const searchParams = useSearchParams();
     const { showSuccess, showError: setAlertError } = useAlert();
     const [roll, setRoll] = useState<FilmRoll | null>(null);
@@ -127,6 +124,7 @@ function RollDetailContent() {
                 listFilmCameras(),
             ]);
 
+            setOpeningStep((step) => step ?? getOpeningFilmRollStep(loadedRoll.status, Boolean(loadedRoll.photos?.length)));
             setRoll(loadedRoll);
             setRollForm(getRollForm(loadedRoll));
             setDriveFolderInput(loadedRoll.drive_folder_id ?? '');
@@ -145,9 +143,8 @@ function RollDetailContent() {
     const photos = useMemo(() => roll?.photos ?? [], [roll?.photos]);
     const hasDriveFolder = Boolean(roll?.drive_folder_id);
     const hasSyncedPhotos = photos.length > 0;
-    const defaultStep = getOpeningFilmRollStep(roll?.status ?? 'UNUSED', hasSyncedPhotos);
     const stepParam = searchParams.get('step');
-    const activeStep = isFilmRollStep(stepParam) ? stepParam : defaultStep;
+    const activeStep = isFilmRollStep(stepParam) ? stepParam : openingStep ?? 'film';
 
     useEffect(() => {
         const googleStatus = searchParams.get('google');
@@ -162,8 +159,7 @@ function RollDetailContent() {
         setError(null);
         try {
             const updatedRoll = await uploadFilmCover(roll.id, coverFile);
-            setRoll(updatedRoll);
-            setRollForm(getRollForm(updatedRoll));
+            setRoll(current => ({ ...updatedRoll, photos: current?.photos }));
             setCoverFile(null);
             showSuccess('Film cover updated.', 'Saved');
         } catch (err) {
@@ -215,12 +211,10 @@ function RollDetailContent() {
         setIsSaving(true);
         setError(null);
         try {
-            const nextStatus = getStatusAfterSavingFilmRollStep(activeStep, roll.status);
-            const nextStep = getNextFilmRollStep(activeStep);
             await updateFilmRoll({
                 id: roll.id,
                 ...rollForm,
-                status: nextStatus,
+                exposures: rollForm.exposures ? Number(rollForm.exposures) : null,
                 iso: Number(rollForm.iso),
                 film_type: rollForm.film_type,
                 process_type: rollForm.process_type || null,
@@ -236,11 +230,28 @@ function RollDetailContent() {
 
             await loadRoll();
             showSuccess('Film roll saved.', 'Saved');
-            router.replace(`/film/rolls/${roll.id}?step=${nextStep}`);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to save film roll');
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const disposable = roll?.product_type === 'DISPOSABLE';
+    const stageAction = roll && filmStageActions[roll.status];
+
+    const advanceStage = async () => {
+        if (!roll || !stageAction || isAdvancing) return;
+        setIsAdvancing(true);
+        setError(null);
+        try {
+            const updated = await updateFilmRoll({ id: roll.id, status: stageAction.target });
+            setRoll((current) => current?.id === updated.id ? { ...current, status: updated.status } : current);
+            showSuccess(filmRollStatusConfig[updated.status].label, 'Stage updated');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to change stage');
+        } finally {
+            setIsAdvancing(false);
         }
     };
 
@@ -250,16 +261,13 @@ function RollDetailContent() {
         setIsSyncing(true);
         setError(null);
         try {
-            const synced = await syncFilmDrive({
+            await syncFilmDrive({
                 film_roll_id: roll.id,
                 folder: driveFolderInput,
             });
 
             await loadRoll();
             showSuccess('Drive metadata synced.', 'Synced');
-            if (Number(synced.synced_count || 0) > 0) {
-                router.replace(`/film/rolls/${roll.id}?step=photobook`);
-            }
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to sync Google Drive folder');
         } finally {
@@ -296,13 +304,23 @@ function RollDetailContent() {
                     <span className={cn('rounded-full border px-3 py-1 text-xs', filmRollStatusConfig[roll.status].colorClass)}>
                         {filmRollStatusConfig[roll.status].label}
                     </span>
+                    {stageAction && (
+                        <Button
+                            variant="secondary"
+                            onClick={advanceStage}
+                            disabled={isSaving || isSyncing || isUploadingCover}
+                            isLoading={isAdvancing}
+                        >
+                            {stageAction.label}
+                        </Button>
+                    )}
                     {activeStep === 'photobook' ? (
                         <Link href={`/film/rolls/${roll.id}?step=film`} className="btn-secondary min-h-8 self-start px-3 py-1.5 text-xs">
-                            Roll Details
+                            {disposable ? 'Camera details' : 'Roll Details'}
                         </Link>
                     ) : activeStep === 'film' ? (
-                        <Button icon={<Save size={16} />} onClick={handleSaveRoll} isLoading={isSaving} className="w-full sm:w-auto">
-                            Save & Continue
+                        <Button icon={<Save size={16} />} onClick={handleSaveRoll} disabled={isAdvancing} isLoading={isSaving} className="w-full sm:w-auto">
+                            Save changes
                         </Button>
                     ) : null}
                 </>
@@ -324,9 +342,13 @@ function RollDetailContent() {
                 {activeStep === 'film' && (
                     <aside className="space-y-6">
                         <Card className="p-5">
-                            <h2 className="text-lg font-bold">Roll Details</h2>
+                            <h2 className="text-lg font-bold">{disposable ? 'Disposable camera' : 'Roll Details'}</h2>
                             <div className="mt-4 space-y-3">
-                                {(roll.cover_image_url || roll.cover_photo_id) && (
+                                {disposable ? (
+                                    <div className="mx-auto w-full max-w-xs">
+                                        <DisposableCameraImage brand={roll.brand} model={roll.film_name} cover={roll.cover_image_url} />
+                                    </div>
+                                ) : (roll.cover_image_url || roll.cover_photo_id) && (
                                     <div className="overflow-hidden rounded-lg border border-border-default bg-bg-hover">
                                         <img
                                             src={roll.cover_image_url || (roll.cover_photo_id ? getFilmPhotoThumbnailUrl(roll.cover_photo_id) : '')}
@@ -337,19 +359,19 @@ function RollDetailContent() {
                                 )}
                                 <div className="space-y-3 rounded-lg border border-border-default bg-bg-hover/40 p-3">
                                     <FileUpload
-                                        label="Cover image"
+                                        label={disposable ? "Camera photo" : "Cover image"}
                                         accept="image/jpeg,image/png,image/webp"
                                         value={coverFile}
                                         onChange={setCoverFile}
                                         previewUrl={roll.cover_image_url || (roll.cover_photo_id ? getFilmPhotoThumbnailUrl(roll.cover_photo_id) : undefined)}
                                         disabled={isUploadingCover}
                                     />
-                                    <Button type="button" variant="secondary" onClick={handleCoverUpload} disabled={!coverFile} isLoading={isUploadingCover} className="w-full sm:w-auto">
+                                    <Button type="button" variant="secondary" onClick={handleCoverUpload} disabled={!coverFile || isAdvancing} isLoading={isUploadingCover} className="w-full sm:w-auto">
                                         Replace Cover
                                     </Button>
                                 </div>
                                 <label className="space-y-2">
-                                    <span className="text-sm text-text-secondary">Film name</span>
+                                    <span className="text-sm text-text-secondary">{disposable ? 'Camera model' : 'Film name'}</span>
                                     <Input value={rollForm.film_name} onChange={(event) => setRollForm({ ...rollForm, film_name: event.target.value })} />
                                 </label>
                                 <label className="space-y-2">
@@ -378,17 +400,26 @@ function RollDetailContent() {
                                         options={filmTypes.map((type) => ({ value: type, label: filmTypeConfig[type].label }))}
                                     />
                                 </label>
-                                <label className="space-y-2">
-                                    <span className="text-sm text-text-secondary">Camera</span>
-                                    <Select
-                                        value={rollForm.camera_id}
-                                        onChange={(nextValue) => setRollForm({ ...rollForm, camera_id: nextValue })}
-                                        options={[
-                                            { value: '', label: 'No camera selected' },
-                                            ...cameras.map((camera) => ({ value: camera.id, label: camera.name })),
-                                        ]}
+                                {!disposable && (
+                                    <label className="space-y-2">
+                                        <span className="text-sm text-text-secondary">Camera</span>
+                                        <Select
+                                            value={rollForm.camera_id}
+                                            onChange={(nextValue) => setRollForm({ ...rollForm, camera_id: nextValue })}
+                                            options={[
+                                                { value: '', label: 'No camera selected' },
+                                                ...cameras.map((camera) => ({ value: camera.id, label: camera.name })),
+                                            ]}
+                                        />
+                                    </label>
+                                )}
+                                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+                                    <FilmProductFields
+                                        disposable={disposable}
+                                        value={rollForm}
+                                        onChange={fields => setRollForm({ ...rollForm, ...fields })}
                                     />
-                                </label>
+                                </div>
                                 <label className="space-y-2">
                                     <span className="text-sm text-text-secondary">Location</span>
                                     <Input value={rollForm.location_name} onChange={(event) => setRollForm({ ...rollForm, location_name: event.target.value })} />
@@ -453,8 +484,8 @@ function RollDetailContent() {
                                 onChange={(nextValue) => setRollForm({ ...rollForm, processing_date: nextValue })}
                                 ariaLabel="Processing date"
                             />
-                            <Button icon={<Save size={16} />} onClick={handleSaveRoll} isLoading={isSaving} className="w-full sm:w-auto">
-                                Save & Continue
+                            <Button icon={<Save size={16} />} onClick={handleSaveRoll} disabled={isAdvancing} isLoading={isSaving} className="w-full sm:w-auto">
+                                Save changes
                             </Button>
                         </div>
                     </Card>
@@ -480,8 +511,8 @@ function RollDetailContent() {
                         <div className="mt-4 space-y-3">
                             <Input value={driveFolderInput} onChange={(event) => setDriveFolderInput(event.target.value)} />
                             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                                <Button icon={<FolderSync size={16} />} onClick={handleSyncDrive} isLoading={isSyncing} className="w-full sm:w-auto">
-                                    Sync & Continue
+                                <Button icon={<FolderSync size={16} />} onClick={handleSyncDrive} disabled={isAdvancing} isLoading={isSyncing} className="w-full sm:w-auto">
+                                    Sync photos
                                 </Button>
                                 <a href={getFilmGoogleConnectUrl(roll.id)} className="btn-ghost w-full sm:w-auto">
                                     Connect Google

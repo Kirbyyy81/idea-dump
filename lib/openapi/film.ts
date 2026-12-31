@@ -5,6 +5,13 @@ function filmJsonResponse(description: string, schema: string, array = false) {
     } } } };
 }
 
+const filmProductFields = {
+    lab_name: { type: 'string', nullable: true, description: 'A new or changed nonblank lab name starts PROCESSING unless already PROCESSED.' },
+    exposures: { type: 'integer', minimum: 1, nullable: true },
+    has_flash: { type: 'boolean', nullable: true, description: 'Disposable cameras only' },
+    purchase_date: { type: 'string', format: 'date', nullable: true },
+};
+
 export const filmOpenApiPaths = {
 '/api/film/rolls': {
     get: {
@@ -32,7 +39,7 @@ export const filmOpenApiPaths = {
     },
     post: {
         summary: 'Create a film roll',
-        description: 'Creates one physical roll. New inventory defaults to UNUSED and processing fields may be filled later.',
+        description: 'Registers a film roll or disposable camera as UNUSED, or PROCESSING when a lab name is supplied. Disposable cameras require a null or omitted camera_id.',
         requestBody: {
             required: true,
             content: {
@@ -41,6 +48,8 @@ export const filmOpenApiPaths = {
                         type: 'object',
                         required: ['film_name', 'brand', 'format', 'iso'],
                         properties: {
+                            ...filmProductFields,
+                            product_type: { type: 'string', enum: ['ROLL', 'DISPOSABLE'], default: 'ROLL' },
                             film_name: { type: 'string' },
                             brand: { type: 'string' },
                             format: { type: 'string', enum: ['35mm', '120', 'Large Format'] },
@@ -63,9 +72,28 @@ export const filmOpenApiPaths = {
     },
     put: {
         summary: 'Update a film roll',
-        description: 'Updates roll lifecycle, film metadata, shooting, cost, and single processing-summary fields.',
+        description: 'Edit details without status. To advance one stage send only id and status. Stage order is UNUSED, SHOOTING, FINISHED, PROCESSING, PROCESSED.',
+        requestBody: {
+            required: true,
+            content: { 'application/json': { schema: {
+                oneOf: [
+                    {
+                        type: 'object', required: ['id', 'status'], additionalProperties: false,
+                        properties: {
+                            id: { type: 'string', format: 'uuid' },
+                            status: { type: 'string', enum: ['SHOOTING', 'FINISHED', 'PROCESSING', 'PROCESSED'] },
+                        },
+                    },
+                    {
+                        type: 'object', required: ['id'], not: { required: ['status'] },
+                        properties: { id: { type: 'string', format: 'uuid' }, ...filmProductFields },
+                    },
+                ],
+            } } },
+        },
         responses: {
             200: filmJsonResponse('Updated film roll', 'FilmRoll'),
+            409: { description: 'Stage changed or out of sequence' },
             400: { description: 'Validation error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
         },
     },
@@ -221,7 +249,7 @@ export const filmOpenApiPaths = {
             },
         },
         responses: {
-            200: { description: 'Sync counts only. Fetch the roll once to refresh its photos and frame count.', content: { 'application/json': { schema: {
+            200: { description: 'Syncing one or more photos sets the stage to PROCESSED. An empty folder preserves the stage. Fetch the roll to refresh its stage, photos and frame count.', content: { 'application/json': { schema: {
                 type: 'object', properties: { data: { type: 'object', additionalProperties: false, required: ['synced_count', 'removed_count'], properties: {
                     synced_count: { type: 'integer' }, removed_count: { type: 'integer' },
                 } } },

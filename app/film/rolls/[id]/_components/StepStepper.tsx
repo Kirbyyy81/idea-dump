@@ -15,7 +15,7 @@ interface StepStepperProps {
 export function StepStepper({ roll, photos, activeStep, rollId }: StepStepperProps) {
     const hasDriveFolder = Boolean(roll.drive_folder_id);
     const hasSyncedPhotos = photos.length > 0;
-    const hasFinishedFilm = roll.status === 'PROCESSING' || roll.status === 'PROCESSED';
+    const hasFinishedFilm = roll.status === 'FINISHED' || roll.status === 'PROCESSING' || roll.status === 'PROCESSED';
     const hasFinishedProcessing = roll.status === 'PROCESSED';
 
     const setupSteps = [

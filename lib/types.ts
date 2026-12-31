@@ -236,9 +236,12 @@ export const ticketSourceConfig: Record<TicketSource, { label: string }> = {
     user_tester: { label: 'User/Tester' },
 };
 
+export type FilmProductType = 'ROLL' | 'DISPOSABLE';
+
 export type FilmRollStatus =
     | 'UNUSED'
     | 'SHOOTING'
+    | 'FINISHED'
     | 'PROCESSING'
     | 'PROCESSED';
 
@@ -291,6 +294,10 @@ export interface FilmPhoto {
 }
 
 export interface FilmRoll {
+    product_type: FilmProductType;
+    exposures: number | null;
+    has_flash: boolean | null;
+    purchase_date: string | null;
     id: string;
     user_id: string;
     camera_id: string | null;
@@ -333,7 +340,7 @@ export type FilmRollView = Omit<FilmRoll,
     photos?: FilmPhotoView[];
 };
 export type FilmRollSummary = Pick<FilmRollView,
-    'id' | 'camera_id' | 'film_name' | 'brand' | 'format' | 'film_type' | 'process_type' | 'iso' |
+    'product_type' | 'exposures' | 'has_flash' | 'id' | 'camera_id' | 'film_name' | 'brand' | 'format' | 'film_type' | 'process_type' | 'iso' |
     'status' | 'purchase_price' | 'location_name' | 'frames_taken' | 'notes' | 'cover_photo_id' | 'cover_image_url'> & {
     camera: Pick<FilmCameraView, 'name'> | null;
 };
@@ -351,14 +358,17 @@ export interface UpdateFilmCameraInput extends Partial<CreateFilmCameraInput> {
 }
 
 export interface CreateFilmRollInput {
+    product_type?: FilmProductType;
+    exposures?: number | null;
+    has_flash?: boolean | null;
+    purchase_date?: string | null;
     film_name: string;
     brand: string;
     format: FilmFormat;
     film_type?: FilmType;
     process_type?: FilmProcessType | null;
     iso: number;
-    camera_id?: string;
-    status?: FilmRollStatus;
+    camera_id?: string | null;
     purchase_price?: number;
     lab_name?: string;
     processing_cost?: number;
@@ -369,13 +379,13 @@ export interface CreateFilmRollInput {
     frames_taken?: number;
     successful_photos?: number;
     notes?: string;
-    drive_folder_id?: string;
+    drive_folder_id?: string | null;
     cover_photo_id?: string | null;
 }
 
-export interface UpdateFilmRollInput extends Partial<CreateFilmRollInput> {
-    id: string;
-}
+export type UpdateFilmRollInput =
+    | (Partial<Omit<CreateFilmRollInput, 'product_type'>> & { id: string; status?: never })
+    | { id: string; status: FilmRollStatus };
 
 export interface CreateFilmMaintenanceInput {
     camera_id: string;
@@ -436,6 +446,7 @@ export interface FilmDashboardSummary {
 export const filmRollStatusConfig: Record<FilmRollStatus, { label: string; colorClass: string }> = {
     UNUSED: { label: 'Unused', colorClass: 'bg-bg-hover text-text-secondary border-border-default' },
     SHOOTING: { label: 'Shooting', colorClass: 'bg-accent-apricot/20 text-text-primary border-accent-apricot' },
+    FINISHED: { label: 'Finished', colorClass: 'bg-pastel-pink-soft text-text-primary' },
     PROCESSING: { label: 'Processing', colorClass: 'bg-accent-rose/10 text-accent-rose border-accent-rose/40' },
     PROCESSED: { label: 'Processed', colorClass: 'bg-accent-sage/20 text-text-primary border-accent-sage' },
 };

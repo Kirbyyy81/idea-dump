@@ -15,6 +15,7 @@ import {
     FilmCameraView as FilmCamera,
     FilmFormat,
     FilmProcessType,
+    FilmProductType,
     FilmType,
     filmFormats,
     filmProcessTypeConfig,
@@ -23,7 +24,9 @@ import {
     filmTypes,
 } from '@/lib/types';
 import { createFilmRoll, listFilmCameras, uploadFilmCover } from '@/lib/film/core/client';
-import { FilmCatalogEntry, filmCatalogBrands, filmCatalogByBrand, getFilmLabelImageUrl } from '@/lib/film/catalog';
+import { FilmProductFields } from '../_components/FilmProductFields';
+import { DisposableCameraImage } from '../_components/DisposableCameraImage';
+import { filmCatalogForProduct, getFilmLabelImageUrl } from '@/lib/film/catalog';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +40,9 @@ const initialForm = {
     process_type: '' as FilmProcessType | '',
     iso: '400',
     frames_taken: '',
+    exposures: '',
+    has_flash: null as boolean | null,
+    purchase_date: '',
     purchase_price: '',
     camera_id: '',
     notes: '',
@@ -71,12 +77,18 @@ function FieldRow({
 
 export default function NewFilmRollPage() {
     const router = useRouter();
-    const { showSuccess } = useAlert();
+    const { showSuccess, showError } = useAlert();
     const [cameras, setCameras] = useState<FilmCamera[]>([]);
     const [form, setForm] = useState(initialForm);
     const [selectedBrand, setSelectedBrand] = useState('');
     const [selectedFilm, setSelectedFilm] = useState('');
-    const [selectedEntry, setSelectedEntry] = useState<FilmCatalogEntry | null>(null);
+    const [product, setProduct] = useState<FilmProductType>('ROLL');
+    const disposable = product === 'DISPOSABLE';
+    const nameLabel = disposable ? 'Camera model' : 'Film name';
+    const catalog = filmCatalogForProduct(product);
+    const brands = [...new Set(catalog.map(entry => entry.brand))];
+    const models = catalog.filter(entry => entry.brand === selectedBrand);
+    const selectedEntry = models.find(entry => entry.slug === selectedFilm);
     const [touchedFields, setTouchedFields] = useState<Record<'iso' | 'process_type' | 'film_type', boolean>>({
         iso: false,
         process_type: false,
@@ -92,10 +104,32 @@ export default function NewFilmRollPage() {
             .catch(() => setCameras([]));
     }, []);
 
+    function changeProduct(value: string) {
+        if (value === product) return;
+        setProduct(value as FilmProductType);
+        setSelectedBrand('');
+        setSelectedFilm('');
+        setCoverFile(null);
+        setError(null);
+        setTouchedFields({ iso: false, process_type: false, film_type: false });
+        setForm(current => ({
+            ...initialForm,
+            purchase_price: current.purchase_price,
+            purchase_date: current.purchase_date,
+            notes: current.notes,
+        }));
+    }
+
     function handleBrandChange(nextBrand: string) {
         setSelectedBrand(nextBrand);
         setSelectedFilm('');
-        setSelectedEntry(null);
+        setForm(current => ({
+            ...current,
+            brand: nextBrand === CUSTOM_OPTION ? '' : nextBrand,
+            film_name: '',
+            has_flash: null,
+            exposures: '',
+        }));
     }
 
     function handleFieldTouch(field: 'iso' | 'process_type' | 'film_type') {
@@ -105,15 +139,16 @@ export default function NewFilmRollPage() {
     function handleFilmChange(nextFilm: string) {
         setSelectedFilm(nextFilm);
         if (nextFilm === CUSTOM_OPTION || nextFilm === '') {
-            setSelectedEntry(null);
+            setForm(current => ({ ...current, film_name: '', has_flash: null, exposures: '' }));
             return;
         }
-        const entry = filmCatalogByBrand(selectedBrand).find((candidate) => candidate.slug === nextFilm) ?? null;
-        setSelectedEntry(entry);
+        const entry = models.find(candidate => candidate.slug === nextFilm);
         if (entry) {
             setForm((current) => ({
                 ...current,
                 film_name: entry.name,
+                exposures: entry.disposable ? String(entry.disposable.exposures) : current.exposures,
+                has_flash: entry.disposable?.flash ?? null,
                 brand: entry.brand,
                 iso: touchedFields.iso ? current.iso : String(entry.iso),
                 process_type: touchedFields.process_type ? current.process_type : entry.process,
@@ -128,17 +163,6 @@ export default function NewFilmRollPage() {
         }
     }
 
-    async function uploadCover(rollId: string) {
-        if (!coverFile) return;
-        await uploadFilmCover(rollId, coverFile).catch((uploadError) => {
-            throw new Error(
-                uploadError instanceof Error
-                    ? uploadError.message
-                    : 'Film roll was created, but cover upload failed'
-            );
-        });
-    }
-
     async function handleSubmit(event: FormEvent) {
         event.preventDefault();
         setIsSaving(true);
@@ -147,7 +171,8 @@ export default function NewFilmRollPage() {
         try {
             const roll = await createFilmRoll({
                 ...form,
-                status: form.camera_id ? 'SHOOTING' : 'UNUSED',
+                product_type: product,
+                exposures: form.exposures ? Number(form.exposures) : null,
                 iso: Number(form.iso),
                 film_type: form.film_type,
                 process_type: form.process_type || null,
@@ -156,8 +181,12 @@ export default function NewFilmRollPage() {
                 camera_id: form.camera_id || null,
             });
 
-            await uploadCover(roll.id);
-            showSuccess('Film roll registered.', 'Saved');
+            try {
+                if (coverFile) await uploadFilmCover(roll.id, coverFile);
+                showSuccess(disposable ? 'Disposable camera registered.' : 'Film roll registered.', 'Saved');
+            } catch {
+                showError('Saved to the shelf. The photo upload failed. Retry it from the details page.');
+            }
             router.push(`/film/rolls/${roll.id}`);
         } catch (submitError) {
             setError(submitError instanceof Error ? submitError.message : 'Failed to register film roll');
@@ -167,7 +196,7 @@ export default function NewFilmRollPage() {
     }
 
     return (
-        <AppShell pageTitle="Register a Film Roll" contentClassName="film-module p-5 md:p-8">
+        <AppShell pageTitle={disposable ? "Register a Disposable Camera" : "Register a Film Roll"} contentClassName="film-module p-5 md:p-8">
             <div className="mx-auto max-w-5xl space-y-7">
                 {error && <div className="rounded-lg border border-error bg-error-bg px-4 py-3 text-sm text-error">{error}</div>}
                 <form onSubmit={handleSubmit}>
@@ -175,8 +204,17 @@ export default function NewFilmRollPage() {
                         <div className="border-b border-border-default bg-bg-hover/50 px-6 py-5">
                             <div className="flex items-center gap-3">
                                 <PackagePlus className="text-accent-apricot" size={22} />
-                                <div>
-                                    <h2 className="text-lg font-bold">Unopened roll</h2>
+                                <div className="min-w-0 flex-1">
+                                    <Select
+                                        ariaLabel="Product type"
+                                        value={product}
+                                        onChange={changeProduct}
+                                        className="w-full sm:w-60"
+                                        options={[
+                                            { value: 'ROLL', label: 'Film roll' },
+                                            { value: 'DISPOSABLE', label: 'Disposable camera' },
+                                        ]}
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -189,7 +227,7 @@ export default function NewFilmRollPage() {
                                     ariaLabel="Film brand"
                                     options={[
                                         { value: '', label: 'Select a brand', disabled: true },
-                                        ...filmCatalogBrands().map((brand) => ({ value: brand, label: brand })),
+                                        ...brands.map((brand) => ({ value: brand, label: brand })),
                                         { value: CUSTOM_OPTION, label: 'Other brand' },
                                     ]}
                                 />
@@ -199,31 +237,35 @@ export default function NewFilmRollPage() {
                                     <FieldRow label="Brand name *">
                                         <Input required value={form.brand} onChange={(event) => setForm({ ...form, brand: event.target.value })} />
                                     </FieldRow>
-                                    <FieldRow label="Film name *">
+                                    <FieldRow label={nameLabel + ' *'}>
                                         <Input required value={form.film_name} onChange={(event) => setForm({ ...form, film_name: event.target.value })} />
                                     </FieldRow>
                                 </>
                             ) : selectedFilm === CUSTOM_OPTION ? (
-                                <FieldRow label="Film name *">
+                                <FieldRow label={nameLabel + ' *'}>
                                     <Input required value={form.film_name} onChange={(event) => setForm({ ...form, film_name: event.target.value })} />
                                 </FieldRow>
                             ) : (
-                                <FieldRow label="Film name *">
+                                <FieldRow label={nameLabel + ' *'}>
                                     <Select
                                         required
                                         value={selectedFilm}
                                         onChange={handleFilmChange}
-                                        ariaLabel="Film name"
+                                        ariaLabel={nameLabel}
                                         disabled={!selectedBrand}
                                         options={[
-                                            { value: '', label: selectedBrand ? 'Select a film' : 'Select a brand first', disabled: true },
-                                            ...filmCatalogByBrand(selectedBrand).map((entry) => ({ value: entry.slug, label: entry.name })),
-                                            { value: CUSTOM_OPTION, label: 'Other film' },
+                                            { value: '', label: selectedBrand ? (disposable ? 'Select a model' : 'Select a film') : 'Select a brand first', disabled: true },
+                                            ...models.map((entry) => ({ value: entry.slug, label: entry.name })),
+                                            { value: CUSTOM_OPTION, label: disposable ? 'Other model' : 'Other film' },
                                         ]}
                                     />
                                 </FieldRow>
                             )}
-                            {selectedEntry ? (
+                            {selectedEntry?.disposable ? (
+                                <div className="mx-auto w-56 md:col-span-2">
+                                    <DisposableCameraImage brand={selectedEntry.brand} model={selectedEntry.name} />
+                                </div>
+                            ) : selectedEntry ? (
                                 <FieldRow label="Label">
                                     <div className="flex items-center gap-3">
                                         <div className="relative h-20 w-20 overflow-hidden rounded-md border border-border-default bg-bg-subtle">
@@ -250,12 +292,22 @@ export default function NewFilmRollPage() {
                             <FieldRow label="Purchase price">
                                 <Input type="number" min="0" step="0.01" value={form.purchase_price} onChange={(event) => setForm({ ...form, purchase_price: event.target.value })} />
                             </FieldRow>
-                            <FieldRow label="Camera">
-                                <Select value={form.camera_id} onChange={(nextValue) => setForm({ ...form, camera_id: nextValue })} options={[{ value: '', label: 'Assign later' }, ...cameras.map((camera) => ({ value: camera.id, label: camera.name }))]} />
-                            </FieldRow>
+                            {!disposable && (
+                                <FieldRow label="Camera">
+                                    <Select value={form.camera_id} onChange={(nextValue) => setForm({ ...form, camera_id: nextValue })} options={[{ value: '', label: 'Assign later' }, ...cameras.map((camera) => ({ value: camera.id, label: camera.name }))]} />
+                                </FieldRow>
+                            )}
+                            <div className="grid gap-4 md:col-span-2 sm:grid-cols-2 md:grid-cols-3">
+                                <FilmProductFields
+                                    disposable={disposable}
+                                    value={form}
+                                    onChange={fields => setForm({ ...form, ...fields })}
+                                />
+                            </div>
                             <div className="md:col-span-2">
                                 <FileUpload
-                                    label="Cover image"
+                                    key={product}
+                                    label={disposable ? "Camera photo" : "Cover image"}
                                     accept="image/jpeg,image/png,image/webp"
                                     value={coverFile}
                                     onChange={setCoverFile}

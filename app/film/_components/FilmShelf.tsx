@@ -1,13 +1,36 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { FilmRollSummary as FilmRoll } from '@/lib/types';
+import Link from 'next/link';
+import { type FilmRollSummary as FilmRoll, filmRollStatusConfig } from '@/lib/types';
+import { DisposableCameraImage } from './DisposableCameraImage';
 import { AddRollLink } from './AddRollLink';
 import { FilmCanister, FILM_ROLL_EXPANDED_WIDTH, FILM_ROLL_WIDTH } from './FilmCanister';
 
+const CAMERA_WIDTH = 248;
 const GAP = 12;
 const ADD_ROLL_WIDTH = 48;
 const SHADOW_SPACE = 16;
+
+function DisposableCamera({ roll, scale }: { roll: FilmRoll; scale: number }) {
+    const frames = roll.exposures ? `${roll.frames_taken} / ${roll.exposures}` : roll.frames_taken;
+    return (
+        <Link
+            href={`/film/rolls/${roll.id}`}
+            aria-label={`Open ${roll.brand} ${roll.film_name} disposable camera`}
+            className="action-link group flex shrink-0 flex-col items-center justify-center gap-2 rounded-xl text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-dark"
+            style={{ width: CAMERA_WIDTH * scale, minHeight: 230 * scale }}
+        >
+            <div className="flex w-full items-center justify-center px-1 transition-transform group-hover:-translate-y-1 motion-reduce:transition-none">
+                <DisposableCameraImage brand={roll.brand} model={roll.film_name} cover={roll.cover_image_url} />
+            </div>
+            <div className="w-full px-2 text-text-primary">
+                <h3 className="text-sm font-bold [overflow-wrap:anywhere]">{roll.brand} {roll.film_name}</h3>
+                <p className="mt-0.5 text-xs">{filmRollStatusConfig[roll.status].label} · {frames} frames</p>
+            </div>
+        </Link>
+    );
+}
 
 export function FilmShelf({ rolls }: { rolls: FilmRoll[] }) {
     const shelfRef = useRef<HTMLDivElement>(null);
@@ -56,15 +79,25 @@ export function FilmShelf({ rolls }: { rolls: FilmRoll[] }) {
 
     const availableWidth = Math.max(1, width - SHADOW_SPACE);
     const scale = width ? Math.min(1, availableWidth / FILM_ROLL_EXPANDED_WIDTH) : 1;
-    const collapsedWidth = FILM_ROLL_WIDTH * scale;
     const expansionSpace = (FILM_ROLL_EXPANDED_WIDTH - FILM_ROLL_WIDTH) * scale;
-    const perRow = Math.max(1, Math.floor((availableWidth - expansionSpace + GAP) / (collapsedWidth + GAP)));
     const rows: { roll: FilmRoll; index: number }[][] = [];
-    for (let index = 0; index < rolls.length; index += perRow) {
-        rows.push(rolls.slice(index, index + perRow).map((roll, offset) => ({ roll, index: index + offset })));
+    let occupied = 0;
+    let reserve = 0;
+    for (const [index, roll] of rolls.entries()) {
+        const disposable = roll.product_type === 'DISPOSABLE';
+        const itemWidth = (disposable ? CAMERA_WIDTH : FILM_ROLL_WIDTH) * scale;
+        const expansion = disposable ? 0 : expansionSpace;
+        // Reserve room for only one open canister so hovering never moves an item to another row.
+        if (!rows.length || occupied + GAP + itemWidth + Math.max(reserve, expansion) > availableWidth) {
+            rows.push([]);
+            occupied = 0;
+            reserve = 0;
+        }
+        rows[rows.length - 1].push({ roll, index });
+        occupied += (occupied ? GAP : 0) + itemWidth;
+        reserve = Math.max(reserve, expansion);
     }
-    const lastRow = rows.at(-1);
-    const addFits = lastRow && lastRow.length * (collapsedWidth + GAP) + expansionSpace + ADD_ROLL_WIDTH <= availableWidth;
+    const addFits = occupied + GAP + reserve + ADD_ROLL_WIDTH <= availableWidth;
 
     return (
         <div className="bg-surface-film-shelf px-3 py-4 sm:px-5">
@@ -75,7 +108,9 @@ export function FilmShelf({ rolls }: { rolls: FilmRoll[] }) {
             >
                 {rows.map((row, rowIndex) => (
                     <div key={row[0].roll.id} data-film-row className="flex items-center gap-3">
-                        {row.map(({ roll, index }) => (
+                        {row.map(({ roll, index }) => roll.product_type === 'DISPOSABLE' ? (
+                            <DisposableCamera key={roll.id} roll={roll} scale={scale} />
+                        ) : (
                             <FilmCanister
                                 key={roll.id}
                                 roll={roll}

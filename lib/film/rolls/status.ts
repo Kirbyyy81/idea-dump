@@ -1,3 +1,4 @@
+import { isFilmRollStatus } from '../core/validation';
 import { FilmRollStatus } from '@/lib/types';
 import { getFilmCoverProxyUrl } from '@/lib/film/core/constants';
 
@@ -8,7 +9,7 @@ const LEGACY_STATUS_MAP: Record<string, FilmRollStatus> = {
 };
 
 export function normalizeFilmRollStatus(status: unknown): FilmRollStatus {
-    if (status === 'UNUSED' || status === 'SHOOTING' || status === 'PROCESSING' || status === 'PROCESSED') {
+    if (isFilmRollStatus(status)) {
         return status;
     }
 
@@ -45,5 +46,5 @@ export function getStoredFilmRollStatuses(status: FilmRollStatus): string[] {
     if (status === 'SHOOTING') return ['SHOOTING', 'LOADED'];
     if (status === 'PROCESSING') return ['PROCESSING', 'AWAITING_PROCESSING'];
     if (status === 'PROCESSED') return ['PROCESSED', 'ARCHIVED'];
-    return ['UNUSED'];
+    return [status];
 }

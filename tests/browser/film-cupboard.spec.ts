@@ -39,7 +39,7 @@ async function setup(page: Page, empty = false, rollCount = 1) {
             if (method === 'DELETE') { maintenance = maintenance.filter((item) => item.id !== url.searchParams.get('id')); data = null; }
         } else if (url.pathname === '/api/film/rolls') {
             if (method === 'POST') {
-                const roll = { ...request.postDataJSON(), id: 'roll-new' };
+                const roll = { ...request.postDataJSON(), id: 'roll-new', status: 'UNUSED' };
                 rolls.push(roll); data = roll;
             } else data = rolls;
         } else if (url.pathname.startsWith('/api/film/rolls/')) {
@@ -65,13 +65,13 @@ test('shows cameras below rolls, preserves filters and opens the selected camera
     await expect(addRoll).toBeFocused();
     expect((await cameras.boundingBox())!.y).toBeGreaterThan((await rolls.boundingBox())!.y);
     await page.getByPlaceholder('Search', { exact: true }).fill('no matching film');
-    await expect(rolls.getByText('No rolls match these filters.')).toBeVisible();
+    await expect(rolls.getByText('No matches for these filters.')).toBeVisible();
     await expect(addRoll).toBeVisible();
     await expect(cameras.getByRole('listitem')).toHaveCount(3);
     await page.getByRole('button', { name: 'Clear search' }).click();
     await page.getByRole('combobox').filter({ hasText: 'All cameras' }).click();
     await page.getByRole('option', { name: 'Travel camera', exact: true }).click();
-    await expect(rolls.getByText('No rolls match these filters.')).toBeVisible();
+    await expect(rolls.getByText('No matches for these filters.')).toBeVisible();
     await expect(cameras.getByRole('listitem')).toHaveCount(3);
     expect(fixture.getCameraReads()).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -174,6 +174,7 @@ test('preserves multiple rows after adding a roll, navigation and reload', async
     await page.getByRole('button', { name: 'Place on Shelf' }).click();
     await expect(page).toHaveURL(/\/film\/rolls\/roll-new$/);
     await expect(page.getByRole('textbox', { name: 'Film name' })).toHaveValue('Added roll');
+    await expect(page.getByText('Unused', { exact: true })).toBeVisible();
     await page.goto('/film');
     await expect(page.getByText('25 of 25 rolls')).toBeVisible();
     await expect.poll(() => rows.count()).toBeGreaterThan(1);

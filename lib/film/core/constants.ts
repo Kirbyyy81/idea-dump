@@ -3,6 +3,7 @@ import { FilmFormat, FilmProcessType, FilmRollStatus, FilmType } from '@/lib/typ
 export const FILM_ROLL_STATUSES: FilmRollStatus[] = [
     'UNUSED',
     'SHOOTING',
+    'FINISHED',
     'PROCESSING',
     'PROCESSED',
 ];
