@@ -7,6 +7,7 @@ vi.mock('@/lib/rbac/access', () => ({ getSessionUserAppAccess: mocks.session, ca
 vi.mock('@/lib/inventory/core/service', () => ({ getInventory: mocks.read }));
 vi.mock('@/app/inventory/_components/InventoryClient', () => ({ InventoryClient: () => null }));
 import ShelfPage from '@/app/inventory/page';
+import QuickActionPage from '@/app/inventory/quick-action/page';
 import PurchasesPage from '@/app/inventory/purchases/page';
 import UsagePage from '@/app/inventory/usage/page';
 import PriceCheckPage from '@/app/inventory/price-check/page';
@@ -19,7 +20,7 @@ beforeEach(() => {
     mocks.read.mockResolvedValue(inventoryFixture);
 });
 
-it.each([[ShelfPage, 'shelf'], [PurchasesPage, 'purchases'], [UsagePage, 'usage'], [PriceCheckPage, 'price-check']] as const)(
+it.each([[ShelfPage, 'shelf'], [QuickActionPage, 'quick-action'], [PurchasesPage, 'purchases'], [UsagePage, 'usage'], [PriceCheckPage, 'price-check']] as const)(
     'protects each submodule and loads its requested view (%s)', async (Page, view) => {
         const page = Page();
         expect(page.type).toBe(InventoryPageContent);
@@ -32,7 +33,7 @@ it.each([[ShelfPage, 'shelf'], [PurchasesPage, 'purchases'], [UsagePage, 'usage'
         await expect(InventoryPageContent(page.props)).rejects.toThrow('redirect:/dashboard');
         expect(mocks.read).not.toHaveBeenCalled();
         mocks.session.mockResolvedValue(null);
-        await expect(InventoryPageContent(page.props)).rejects.toThrow('redirect:/login');
+        await expect(InventoryPageContent(page.props)).rejects.toThrow(view === 'quick-action' ? 'redirect:/login?next=%2Finventory%2Fquick-action' : 'redirect:/login');
         expect(mocks.read).not.toHaveBeenCalled();
     }
 );

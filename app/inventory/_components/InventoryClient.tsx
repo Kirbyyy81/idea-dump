@@ -17,6 +17,7 @@ import { normalizeDate } from '@/shared/date';
 import { ProductForm } from './ProductForm';
 import { DeleteProduct } from './DeleteProduct';
 import { StockAction, type StockActionChoice } from './StockAction';
+import { InventoryQuickAction } from './InventoryQuickAction';
 import { EditPurchase } from './EditPurchase';
 import { DeletePurchase } from './ManagePurchase';
 import { FinanceLink } from './FinanceLink';
@@ -74,12 +75,16 @@ function ShelfCard({ product, data, onOpen, onAddStock, onStartUsing, onEdit, on
         </div>
     </div>;
 }
-export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }: { initialData: InventoryData; canLinkFinance: boolean; view?: 'shelf' | 'purchases' | 'usage' | 'price-check' }) {
+export function InventoryClient({ initialData, canLinkFinance, view: requestedView = 'shelf' }: {
+    initialData: InventoryData; canLinkFinance: boolean; view?: 'shelf' | 'purchases' | 'usage' | 'price-check' | 'quick-action';
+}) {
+    const quickAction = requestedView === 'quick-action';
+    const view = quickAction ? 'shelf' : requestedView;
     const [data, setData] = useState(initialData);
     const addProductRef = useRef<HTMLAnchorElement>(null);
     const router = useRouter();
     const searchParams = useSearchParams();
-    const productId = searchParams.get('product') || undefined;
+    const productId = quickAction ? undefined : searchParams.get('product') || undefined;
     const purchaseDate = view === 'purchases' ? normalizeDate(searchParams.get('date')) ?? '' : '';
     const selectedProduct = data.products.find((product) => product.id === productId);
     const [search, setSearch] = useState(''); const [category, setCategory] = useState(''); const [subcategory, setSubcategory] = useState('');
@@ -224,6 +229,7 @@ export function InventoryClient({ initialData, canLinkFinance, view = 'shelf' }:
                 onDelete={(purchase) => setDialog({ type: 'delete_purchase', purchase })} />}
             {view === 'usage' && <UsageHistory data={data} productId={productId} onAction={action} />}
         </div>
+        {quickAction && <InventoryQuickAction data={data} />}
         {dialog?.type === 'product' && <FormDialog title="Edit product" onClose={close}><ProductForm key={dialog.id} productId={dialog.id} data={data} save={save} onSaved={close} /></FormDialog>}
         {dialog?.type === 'delete_product' && <DeleteProduct product={dialog.product} save={save} onClose={close} onDeleted={() => {
             close(); requestAnimationFrame(() => addProductRef.current?.focus());

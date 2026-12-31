@@ -255,6 +255,82 @@ test('opens creation pages, returns to the source, and saves a product on its ow
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({ action: 'save_product', payload: { name: 'Face cleanser' } });
 });
+test('quick actions open from a shelf tag and lead to the receiving cart', async ({ page }, info) => {
+    const { commands } = await setup(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goto('/inventory/quick-action');
+    const sheet = page.getByRole('dialog', { name: 'Inventory', exact: true });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Start using' })).toBeVisible();
+    const box = (await sheet.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    if (info.project.name === 'mobile') {
+        expect(box.y + box.height).toBeCloseTo(viewport.height, 0);
+        expect(box.width).toBe(viewport.width);
+    } else {
+        expect(box.y + box.height / 2).toBeCloseTo(viewport.height / 2, 0);
+    }
+    await page.screenshot({ path: info.outputPath('quick-actions.png'), scale: 'css' });
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\/inventory$/);
+    await page.goto('/inventory/quick-action');
+    await sheet.getByRole('button', { name: 'Add stock' }).click();
+    await expect(page).toHaveURL(/\/inventory\/add-stock$/);
+    await expect(page.getByRole('button', { name: 'New product' })).toBeVisible();
+    expect(commands).toEqual([]);
+});
+
+test('quick actions dismiss from the backdrop without changing stock', async ({ page }) => {
+    const { commands } = await setup(page);
+    await page.goto('/inventory/quick-action');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('heading', { name: 'Inventory' }).click();
+    await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss dialog' }).click({ position: { x: 8, y: 8 } });
+    await expect(page).toHaveURL(/\/inventory$/);
+    expect(commands).toEqual([]);
+});
+
+test('quick actions search unopened stock and start one unit only after confirmation', async ({ page }, info) => {
+    await page.clock.setFixedTime(new Date('2026-10-03T12:00:00+08:00'));
+    const data = structuredClone(inventoryFixture);
+    data.purchases.find(item => item.id === id.oldBatch)!.unopened_units = 1;
+    data.purchases.find(item => item.id === id.tissueBatch)!.unopened_units = 0;
+    const { commands } = await setup(page, data);
+    await page.goto('/inventory/quick-action');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Start using' }).click();
+    await expect(dialog.getByText('Tissues')).toHaveCount(0);
+    const search = dialog.getByLabel('Search products');
+    await search.fill('xyz');
+    await expect(dialog.getByText('No matching products.')).toBeVisible();
+    await search.fill('dOvE');
+    const product = dialog.getByRole('button', { name: /Dove Shampoo.*4 unopened/ });
+    await product.click();
+    await expect(dialog.getByRole('combobox', { name: 'Purchased item' })).toContainText('1 Aug 2026');
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect(search).toHaveValue('dOvE');
+    await product.click();
+    await page.screenshot({ path: info.outputPath('quick-confirm.png'), scale: 'css' });
+    expect(commands).toEqual([]);
+    await dialog.getByRole('button', { name: 'Start using', exact: true }).click();
+    await expect(page).toHaveURL(/\/inventory$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(commands).toEqual([{ action: 'start', payload: { purchase_id: id.oldBatch, started_on: '2026-10-03' } }]);
+});
+
+test('quick actions handle empty shelves and can be dismissed without a stock change', async ({ page }) => {
+    const { commands } = await setup(page, { ...inventoryFixture, purchases: [], usages: [] });
+    await page.goto('/inventory/quick-action');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Start using' }).click();
+    await expect(dialog.getByText('No unopened stock available.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(page).toHaveURL(/\/inventory$/);
+    expect(commands).toEqual([]);
+});
+
 test('starts a box rather than a multipack and finishes it through usage history', async ({ page }) => {
     const { commands } = await setup(page);
     await page.getByRole('button', { name: 'Tissues actions', exact: true }).click();

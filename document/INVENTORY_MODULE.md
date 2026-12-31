@@ -16,6 +16,12 @@ The shelf renders two layouts. The default **Shelf** view groups product cards u
 
 **Start using** removes one usable item from unopened stock and starts its usage record. **Finished** closes it; **Edit dates** corrects late or mistaken entries.
 
+## NFC shelf shortcut
+
+Write the deployed app's HTTPS address ending in `/inventory/quick-action` to a single NFC tag as a URL record. Keep credentials, account IDs and product IDs off the tag. Opening the link uses the phone's current session. If needed, sign in to return to the shortcut. Inventory access is required.
+
+The shortcut opens a bottom sheet on mobile and a centered dialog on desktop. **Add stock** opens the receiving cart, including **New product**. **Start using** lists products with unopened stock. Search by name or brand, select a product, then review the oldest available purchase and today's start date. You can change either before confirming. Opening or dismissing the shortcut leaves stock unchanged.
+
 ## Delete a product
 
 Choose **Delete product** from the product row's three-dot actions menu. The confirmation explains that deletion permanently removes that product, all variants, stock, purchase items and usage history. Cancel leaves everything untouched. After deletion, keyboard focus moves to Add product. Successful deletion uses the shared auto-dismissing toast; failures keep the confirmation available for retry. Repeated submissions are blocked while pending.

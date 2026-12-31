@@ -223,6 +223,17 @@ describe('authentication response boundaries', () => {
     });
 });
 
+it('returns to inventory quick actions after login without carrying tag parameters', async () => {
+    configureServerClient({ user: null });
+    const response = await middleware(new NextRequest('https://preview.example/inventory/quick-action?next=/dashboard&code=ignored'));
+    const login = new URL(response.headers.get('location')!);
+    expect(login.pathname).toBe('/login');
+    expect([...login.searchParams]).toEqual([['next', '/inventory/quick-action']]);
+    configureServerClient({ user: { id: 'user-1' } });
+    const signedIn = await middleware(new NextRequest(login));
+    expect(signedIn.headers.get('location')).toBe('https://preview.example/inventory/quick-action');
+});
+
 describe('companion pairing authentication continuation', () => {
     it('keeps the pairing code out of Supabase auth code parameters', async () => {
         configureServerClient({ user: null });
