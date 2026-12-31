@@ -12,6 +12,39 @@ async function openNotificationPatterns(page: Page) {
  await page.goto('/finance/settings?section=rules');
  await page.getByRole('button',{name:'Notification patterns',exact:true}).click();
 }
+test('creates, reloads and clears a fixed merchant and category for one app',async({page})=>{
+ const category='52000000-0000-4000-8000-000000000003';
+ await page.route('**/api/finance/reference-data',route=>route.fulfill({json:{data:{sources:[{id:source,name:'Wallet'}],categories:[{id:category,name:'Rewards'}]}}}));
+ let saved:Record<string,unknown>|undefined;
+ await page.route('**/api/finance/notification-patterns**',route=>{
+  if(route.request().method()==='PUT'){
+   saved=route.request().postDataJSON();
+   return route.fulfill({json:{success:true}});
+  }
+  return route.fulfill({json:{data:[saved ? {...pattern,...saved,id:pattern.id,revision:1,origin:'override'} : pattern]}});
+ });
+ await openNotificationPatterns(page);
+ await page.getByRole('button',{name:'Add pattern',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByLabel('Rule name').fill('Credit rule');
+ await dialog.getByLabel('Matching format').fill('Credit of [amount]');
+ await dialog.getByLabel('Fixed merchant').fill('Wallet credit');
+ for(const [name,option] of [['Notification app',pattern.source_package],['Direction','Income'],['Category','Rewards']]){
+  await dialog.getByRole('combobox',{name,exact:true}).click();
+  await page.getByRole('option',{name:option,exact:true}).click();
+ }
+ await dialog.getByRole('button',{name:'Save pattern'}).click();
+ await expect(dialog).toHaveCount(0);
+ expect(saved).toMatchObject({id:null,revision:null,source_package:pattern.source_package,source_id:source,
+  definition:{fixed_merchant:'Wallet credit',direction:'income',category_id:category}});
+ await page.getByRole('button',{name:'Edit Credit rule'}).click();
+ await expect(dialog.getByLabel('Fixed merchant')).toHaveValue('Wallet credit');
+ await expect(dialog.getByRole('combobox',{name:'Category'})).toContainText('Rewards');
+ await dialog.getByLabel('Fixed merchant').fill('');
+ await dialog.getByRole('button',{name:'Save pattern'}).click();
+ await expect(dialog).toHaveCount(0);
+ expect(saved?.definition).toEqual({version:1,parts:['Credit of ',{kind:'amount',field:'amount'}],direction:'income'});
+});
 test('inspects a learned format and disables it with keyboard controls',async({page},info)=>{
  if(info.project.name==='mobile') await page.setViewportSize({width:330,height:800});
  let active=true; let mutation:unknown;

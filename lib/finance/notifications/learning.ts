@@ -42,7 +42,8 @@ export function learnNotificationPattern(event: FinanceNotificationEventInput, r
     if (foreignExample && (!foreign || foreign.foreign_amount !== reviewed.foreign_amount
         || foreign.foreign_currency !== reviewed.foreign_currency
         || Number(monies[0][1].replace(/,/g, '')) !== reviewed.amount)) return null;
-    const known = patterns.filter(p => p.source_package === event.source_package
+    const known = patterns.filter(p => (p.source_package === event.source_package
+        || (p.source_package === '*' && p.definition.fixed_merchant))
         && (p.user_id === null || (p.user_id === userId && p.source_id === event.source_id))
         && !p.definition.match
         && p.definition.parts.some(part => typeof part !== 'string' && part.kind === 'foreign_money') === foreignExample

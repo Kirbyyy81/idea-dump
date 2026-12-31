@@ -1,7 +1,7 @@
 # Minimatch compatibility adapter
 
 The root `minimatch` override routes lint dependencies through this private
-adapter to the unmodified, pinned upstream `minimatch` 11.0.10 release.
+adapter to the unmodified, pinned upstream `minimatch` 11.0.25 release.
 
 ESLint 8 and its plugins expect `require('minimatch')` to return a callable
 function. The adapter exposes upstream's function and named exports. Its

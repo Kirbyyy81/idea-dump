@@ -810,6 +810,10 @@ export async function saveFinanceNotificationIgnoreRule(userId: string, rule: im
     });
 }
 export async function saveFinanceNotificationPattern(userId: string, rule: import('@/lib/types').FinanceNotificationPatternEditInput) {
+    if (rule.id === null) return createAdminClient().rpc('finance_create_notification_pattern_v1', {
+        p_user_id:userId,p_source_id:rule.source_id,p_source_package:rule.source_package,
+        p_name:rule.name,p_definition:rule.definition,p_is_active:rule.is_active,
+    });
     return createAdminClient().rpc('finance_save_notification_pattern_v1', {
         p_user_id:userId,p_source_id:rule.source_id,p_id:rule.id,p_revision:rule.revision,
         p_name:rule.name,p_definition:rule.definition,p_is_active:rule.is_active,

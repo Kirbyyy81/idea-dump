@@ -1604,13 +1604,15 @@ export interface FinanceNotificationPrepared extends FinanceNotificationParseRes
     duplicate_outcome?: FinanceDuplicateOutcome; duplicate_score?: number; duplicate_signals?: FinanceDuplicateSignal[];
     duplicate_explanation?: string; duplicate_checked_at?: string;
 }
-export type FinanceNotificationField = 'amount' | 'direction' | 'merchant' | 'payee_name' | 'transaction_date' | 'reference_number' | 'foreign_amount' | 'foreign_currency' | 'notes';
+export type FinanceNotificationField = 'amount' | 'direction' | 'merchant' | 'payee_name' | 'transaction_date' | 'reference_number' | 'foreign_amount' | 'foreign_currency' | 'notes' | 'category_id';
 export type FinanceNotificationPart = string | {
     kind: 'amount' | 'date' | 'time' | 'text' | 'reference' | 'foreign_money' | 'notes' | 'quoted_group';
-    field?: Exclude<FinanceNotificationField, 'direction' | 'foreign_currency'>;
+    field?: Exclude<FinanceNotificationField, 'direction' | 'foreign_currency' | 'category_id'>;
 };
 export interface FinanceNotificationPatternDefinition {
     version: 1;
+    fixed_merchant?: string;
+    category_id?: string;
     action?: 'ignore';
     parts: FinanceNotificationPart[];
     direction?: FinanceTransactionDirection;
@@ -1626,10 +1628,10 @@ export interface FinanceNotificationIgnoreRuleInput {
     prefix: string;
     is_active: boolean;
 }
-export interface FinanceNotificationPatternEditInput {
-    id: string; revision: number; source_id: string; name: string;
+export type FinanceNotificationPatternEditInput = {
+    source_id: string; name: string;
     definition: FinanceNotificationPatternDefinition; is_active: boolean;
-}
+} & ({ id: string; revision: number } | { id: null; revision: null; source_package: string });
 export interface FinanceNotificationPattern {
     origin?: 'starter' | 'learned' | 'override';
     id: string;

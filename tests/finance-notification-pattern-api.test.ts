@@ -12,6 +12,16 @@ const patch=(input:unknown=body,origin='https://app.test')=>new NextRequest('htt
 });
 beforeEach(()=>{vi.clearAllMocks();mocks.auth.mockResolvedValue({user:{id:'verified'}});mocks.get.mockResolvedValue([]);});
 describe('notification pattern API',()=>{
+ it('creates an owner rule for a selected app and rejects malformed scopes or fixed names',async()=>{
+  const definition={version:1,parts:['Credit of ',{kind:'amount',field:'amount'}],direction:'income',fixed_merchant:'Wallet credit'};
+  const input={id:null,revision:null,source_id:id,source_package:'app.example.wallet',definition,name:'Credit',is_active:true};
+  expect((await PUT(put({...input,kind:'extract',user_id:'other'}))).status).toBe(200);
+  expect(mocks.savePattern).toHaveBeenCalledWith('verified',input);
+  for(const bad of [{source_package:'*.*'},{revision:5},{definition:{...definition,fixed_merchant:''}}]){
+   expect((await PUT(put({...input,...bad,kind:'extract'}))).status).toBe(422);
+  }
+  expect(mocks.savePattern).toHaveBeenCalledTimes(1);
+ });
  it('saves extraction edits with notes under the verified identity',async()=>{
   const definition={version:1,parts:[{kind:'amount',field:'amount'},' received from ',{kind:'text',field:'payee_name'},' for ',{kind:'notes',field:'notes'}],direction:'income'};
   const input={kind:'extract',id,source_id:id,revision:2,name:'Incoming transfer',definition,is_active:true};

@@ -13,7 +13,8 @@ export function notificationFormatText(definition: FinanceNotificationPatternDef
     return definition.parts.map(part => typeof part === 'string' ? part : `[${Object.keys(slots).find(key =>
         slots[key].kind === part.kind && slots[key].field === part.field)}]`).join('');
 }
-export function notificationDefinitionFromText(text: string, direction: string, match: string, trailing: boolean): FinanceNotificationPatternDefinition {
+export function notificationDefinitionFromText(text: string, direction: string, match: string, trailing: boolean,
+    fixedMerchant = '', categoryId = ''): FinanceNotificationPatternDefinition {
     const parts: FinanceNotificationPart[] = [];
     let end = 0;
     for (const token of text.matchAll(/\[([^\[\]]*)\]/g)) {
@@ -23,7 +24,13 @@ export function notificationDefinitionFromText(text: string, direction: string, 
         parts.push({ ...slot }); end = token.index + token[0].length;
     }
     if (end < text.length) parts.push(text.slice(end));
+    const merchant = fixedMerchant.trim();
+    if (merchant && (match !== 'whole' || trailing || !text.includes('[amount]') || /\[(merchant|payee name)\]/.test(text))) {
+        throw new Error('Use a whole notification with [amount], no trailing text and no merchant or payee field.');
+    }
     const definition: FinanceNotificationPatternDefinition = { version: 1, parts,
+        ...(merchant && { fixed_merchant: merchant }),
+        ...(merchant && categoryId && { category_id: categoryId }),
         ...(direction && { direction: direction as 'income' | 'expense' }),
         ...(match === 'contains' && { match: 'contains' }), ...(trailing && { trailing_sentence: true }),
     };

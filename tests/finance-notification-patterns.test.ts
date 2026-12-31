@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { notificationPatterns } from './fixtures/notification-patterns';
 import { parseFinanceNotification } from '@/lib/finance/notifications/parser';
 import { validNotificationDefinition } from '@/lib/finance/notifications/patterns';
+import { notificationDefinitionFromText } from '@/lib/finance/notifications/editor';
+import { applyNotificationRules } from '@/lib/finance/notifications/rules';
 import type { FinanceNotificationEventInput } from '@/lib/types';
 
 export const sampleNotification = (text: string): FinanceNotificationEventInput => ({
@@ -10,6 +12,45 @@ export const sampleNotification = (text: string): FinanceNotificationEventInput 
  notification:{title:'Card payment completed',text,subtext:null,posted_at:'2026-10-02T07:45:54Z'},
 });
 describe('stored notification patterns', () => {
+ it('assigns a configured merchant only on a whole, single-amount credit from the selected source and app',()=>{
+  const format="You've received [amount] cashback for your transaction";
+  const category='00000000-0000-4000-8000-000000000003';
+  const definition=notificationDefinitionFromText(format,'income','whole',false,' Wallet credit ',category);
+  const input=sampleNotification('You’ve received RM0.02 cashback for your transaction.');
+  input.source_package='my.com.tngdigital.ewallet';
+  input.notification.title='You just got cashback!';
+  const rule={...notificationPatterns[0],id:'credit',user_id:'owner',source_id:input.source_id,source_package:input.source_package,
+   definition,origin:'override' as const,format_key:'custom-credit'};
+  const patterns=[...notificationPatterns,rule];
+  const result=parseFinanceNotification(input,patterns,'owner').payload!;
+  expect(result).toMatchObject({amount:0.02,merchant:'Wallet credit',payee_name:null,direction:'income',category_id:category,
+   category_assignment:{origin:'manual'},notification_extraction:{conflicts:[],fields:{merchant:{pattern_id:rule.id,revision:1}}}});
+  const broad={id:'alias',match_type:'merchant_alias',source:'manual',is_active:true,pattern:'wallet',direction:'expense',
+   name:'Different',category_id:'other',source_id:null,priority:1,created_at:'2026-01-01',auto_created_at:null} as const;
+  expect(applyNotificationRules(result,'',[broad],patterns).payload)
+   .toMatchObject({merchant:'Wallet credit',direction:'income',category_id:category});
+  expect(parseFinanceNotification(input,notificationPatterns,'owner').payload?.merchant).toBeNull();
+  expect(parseFinanceNotification(input,patterns,'other').payload?.merchant).toBeNull();
+  expect(parseFinanceNotification({...input,source_id:'other'},patterns,'owner').payload?.merchant).toBeNull();
+  expect(parseFinanceNotification({...input,source_package:'other.app'},patterns,'owner').payload?.merchant).toBeNull();
+  expect(parseFinanceNotification(input,[{...rule,is_active:false}],'owner').payload?.merchant).toBeNull();
+  const conflict={...rule,id:'another',definition:{...definition,fixed_merchant:'Different'}};
+  expect(parseFinanceNotification(input,[rule,conflict],'owner').payload).toMatchObject({merchant:null,category_id:null,notification_extraction:{conflicts:['merchant']}});
+  input.notification.text=format.replace('[amount]','RM12.50');
+  expect(parseFinanceNotification(input,patterns,'owner').payload?.amount).toBe(12.5);
+  input.notification.text+=' if you spend RM50.00';
+  expect(parseFinanceNotification(input,patterns,'owner').payload?.merchant).toBeNull();
+  input.notification.text='Cashback offer RM10.00';
+  expect(parseFinanceNotification(input,patterns,'owner').status).toBe('ignored');
+ });
+ it('rejects ambiguous fixed merchant definitions',()=>{
+  const valid=notificationDefinitionFromText('Credit of [amount]','income','whole',false,'Credit');
+  for(const bad of [{match:'contains'},{trailing_sentence:true},{fixed_merchant:' '},{fixed_merchant:'x'.repeat(501)},
+   {category_id:'invalid'},{parts:['Credit']},{parts:[...valid.parts,' from ',{kind:'text',field:'merchant'}]},
+   {parts:[...valid.parts,' from ',{kind:'text',field:'payee_name'}]}]) {
+   expect(validNotificationDefinition({...valid,...bad})).toBe(false);
+  }
+ });
  it('honors a disabled starter override only for its owner and source', () => {
   const input=sampleNotification('Confirm card payment of RM143.24 to MY SHOPEE MARKETPLACE?');
   input.notification.title='Ryt Bank';
