@@ -62,6 +62,7 @@ test('registers a disposable, filters the mixed shelf and advances manually afte
     const rolls = library.getByRole('link', { name: /^Open .* roll$/ });
     await expect(rolls).toHaveCount(2);
     await expect(cameras).toHaveCount(3);
+    await expect(cameras).toHaveText(['', '', '']);
     await expect.poll(() => cameras.locator('img').evaluateAll(images =>
         images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
     await expect(page.getByRole('link', { name: 'Open Gold 200 roll' })).toBeVisible();

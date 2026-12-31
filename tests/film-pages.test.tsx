@@ -152,7 +152,8 @@ describe('mixed film shelf', () => {
         const label = shelf.getByAltText('Kodak Gold 200 label');
         expect(label.getAttribute('src')).toBe('/film-labels/kodak-gold-200-v2.webp');
         expect(Number.parseFloat(label.style.width)).toBeGreaterThan(100);
-        expect(shelf.getByText(/0 \/ 27 frames/)).toBeTruthy();
+        const disposables = shelf.getAllByRole('link', { name: /disposable camera$/ });
+        expect(disposables.map(link => link.textContent)).toEqual(['', '']);
         expect(shelf.getByRole('link', { name: /Open Custom Pocket/ }).querySelector('img')).toBeNull();
         expect(within(screen.getByRole('region', { name: 'Camera Collection' })).queryByText(/FunSaver/)).toBeNull();
         fireEvent.click(screen.getByText('All cameras'));

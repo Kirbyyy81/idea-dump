@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { type FilmRollSummary as FilmRoll, filmRollStatusConfig } from '@/lib/types';
+import type { FilmRollSummary as FilmRoll } from '@/lib/types';
 import { DisposableCameraImage } from './DisposableCameraImage';
 import { AddRollLink } from './AddRollLink';
 import { FilmCanister, FILM_ROLL_EXPANDED_WIDTH, FILM_ROLL_WIDTH } from './FilmCanister';
@@ -13,20 +13,15 @@ const ADD_ROLL_WIDTH = 48;
 const SHADOW_SPACE = 16;
 
 function DisposableCamera({ roll, scale }: { roll: FilmRoll; scale: number }) {
-    const frames = roll.exposures ? `${roll.frames_taken} / ${roll.exposures}` : roll.frames_taken;
     return (
         <Link
             href={`/film/rolls/${roll.id}`}
             aria-label={`Open ${roll.brand} ${roll.film_name} disposable camera`}
-            className="action-link group flex shrink-0 flex-col items-center justify-center gap-2 rounded-xl text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-dark"
-            style={{ width: CAMERA_WIDTH * scale, minHeight: 230 * scale }}
+            className="action-link group my-2 block shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-dark"
+            style={{ width: CAMERA_WIDTH * scale }}
         >
-            <div className="flex w-full items-center justify-center px-1 transition-transform group-hover:-translate-y-1 motion-reduce:transition-none">
+            <div className="flex aspect-[1.85] items-center px-1 transition-transform group-hover:-translate-y-1 motion-reduce:transition-none">
                 <DisposableCameraImage brand={roll.brand} model={roll.film_name} cover={roll.cover_image_url} />
-            </div>
-            <div className="w-full px-2 text-text-primary">
-                <h3 className="text-sm font-bold [overflow-wrap:anywhere]">{roll.brand} {roll.film_name}</h3>
-                <p className="mt-0.5 text-xs">{filmRollStatusConfig[roll.status].label} · {frames} frames</p>
             </div>
         </Link>
     );
