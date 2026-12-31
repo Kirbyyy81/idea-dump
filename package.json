@@ -84,11 +84,11 @@
       "postcss": "8.5.26",
       "sharp": "0.35.5"
     },
-    "ws": "8.23.1",
+    "ws": "8.23.4",
     "braces": "$braces",
     "minimatch": "$minimatch",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.25"
     },
     "source-map-js": "1.2.2",
     "postcss-selector-parser": "7.1.8",

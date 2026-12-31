@@ -21,7 +21,7 @@ describe('Patched minimatch dependency', () => {
         const engineVersion = adapterRequire('minimatch-engine/package.json').version;
         const typescriptRequire = createRequire(require.resolve('@typescript-eslint/typescript-estree'));
         const modernMatch = typescriptRequire('minimatch') as { minimatch: Match };
-        expect(engineVersion).toBe('11.0.10');
+        expect(engineVersion).toBe('11.0.25');
         expect(typescriptRequire('minimatch/package.json').version).toBe(engineVersion);
         expect(modernMatch.minimatch('app/page.tsx', '**/*.tsx')).toBe(true);
     });
