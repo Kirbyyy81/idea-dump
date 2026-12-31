@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.23.1](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.23.0...idea-dump-v0.23.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* align film migration versions with Supabase history ([54fc8a6](https://github.com/Kirbyyy81/idea-dump/commit/54fc8a63e8b806ce3c4a4475d6adf6d7f74ca8db))
+* cover film workflows and preserve cropped labels ([8b7616c](https://github.com/Kirbyyy81/idea-dump/commit/8b7616c65a13540ed2e2f5ec0ff8228b9e4b9d26))
+* cover NFC inventory quick actions and usage retries in Vitest ([848aa2a](https://github.com/Kirbyyy81/idea-dump/commit/848aa2ad6a5b73dcaa5c2326636ac7385b50d4fa))
+* extract payment merchants and paid totals without losing voucher learning ([15ba2c4](https://github.com/Kirbyyy81/idea-dump/commit/15ba2c423ee438a721cc7fc6c4cd9e197761e7b9))
+* include entry and exit stations in rail screenshot notes ([9de38e3](https://github.com/Kirbyyy81/idea-dump/commit/9de38e3491f7b79a1d994ff197964cd89d91a63e))
+* let notification rules assign a fixed merchant and category ([c2aee2a](https://github.com/Kirbyyy81/idea-dump/commit/c2aee2a51626d725761296fb7f261cd137996783))
+* mark film processed when Drive sync finds photos ([b00316d](https://github.com/Kirbyyy81/idea-dump/commit/b00316d65783c4f4d623b5521451be7c68e02e54))
+* open inventory quick actions from a single NFC shelf link ([e7067dc](https://github.com/Kirbyyy81/idea-dump/commit/e7067dc5062aff8ca9f2616533367b38ee8e130f))
+* patch minimatch and ws to clear web dependency audits ([99bec94](https://github.com/Kirbyyy81/idea-dump/commit/99bec94a37041afd6e01fba85edba26c2da10b0c))
+* patch minimatch for CI audits ([0eb3910](https://github.com/Kirbyyy81/idea-dump/commit/0eb39102837bd89f503896dbce6e6f436872f0ab))
+* patch ws for web dependency audits ([9bb6bc3](https://github.com/Kirbyyy81/idea-dump/commit/9bb6bc337691fa0e9619bb0515b5d4844446c64e))
+* require explicit film stage changes ([bed77fa](https://github.com/Kirbyyy81/idea-dump/commit/bed77fa3b6fffb7fcbb4e010cbf32f2e2ce3d0fe))
+* start film processing when a lab name is saved ([a87b3a0](https://github.com/Kirbyyy81/idea-dump/commit/a87b3a0696e7641b4139572049696d4cd7fcccc7))
+* track disposable film cameras ([9da4cd3](https://github.com/Kirbyyy81/idea-dump/commit/9da4cd3c9dbc1c4d6dd123fa3ea0feac8f6742e1))
+* update es-toolkit and postcss-selector-parser to clear web audits ([1630957](https://github.com/Kirbyyy81/idea-dump/commit/1630957e8d9eb6976850ea8c1e2da9224b6db66f))
+* use a native dismiss button for the inventory sheet backdrop ([052b786](https://github.com/Kirbyyy81/idea-dump/commit/052b78637341fac59f932a0d974575370cac129f))
+
 ## [0.23.0](https://github.com/Kirbyyy81/idea-dump/compare/idea-dump-v0.22.1...idea-dump-v0.23.0) (2026-12-22)
 
 
