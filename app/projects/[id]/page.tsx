@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { AppShell } from '@/components/organisms/AppShell';
+import { projectDates, projectHeading, projectTypeLabels } from '@/lib/projects/core/timeline';
 import { StatusBadge } from '../_components/StatusBadge';
 import { ConfigIndicator } from '@/components/atoms/Indicator';
 import { MarkdownRenderer } from '../_components/MarkdownRenderer';
@@ -205,7 +206,7 @@ export default function ProjectPage() {
             isLoading={isLoading}
             loadingMessage="Loading project..."
             contentClassName="p-5 md:p-8"
-            pageTitle={project.title}
+            pageTitle={projectHeading(project)}
             headerAction={<StatusBadge status={inferStatus(project)} className="px-3 py-1 text-sm" />}
         >
             <div className="max-w-5xl mx-auto">
@@ -244,6 +245,9 @@ export default function ProjectPage() {
             </div>
 
             <div className="mb-8">
+                {project.project_type && (
+                    <p className="mb-4 text-text-secondary">{projectTypeLabels[project.project_type]} · {projectDates(project)}</p>
+                )}
                 {project.description && (
                     <p className="text-lg mb-6 text-text-secondary">{project.description}</p>
                 )}

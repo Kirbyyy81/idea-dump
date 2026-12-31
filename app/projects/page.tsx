@@ -5,10 +5,13 @@ import Link from 'next/link';
 import { AppShell } from '@/components/organisms/AppShell';
 import { ProjectCard } from './_components/ProjectCard';
 import { Project, Status, statusConfig, inferStatus } from '@/lib/types';
-import { Check, ChevronDown, Plus, Search, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
-import { cn } from '@/lib/utils';
+import { SelectMenu } from '@/components/atoms/SelectMenu';
+import { SelectOptionButton } from '@/components/atoms/SelectOptionButton';
+import { SelectTrigger } from '@/components/atoms/SelectTrigger';
+import { groupProjects, projectHeading } from '@/lib/projects/core/timeline';
 import { iconMap } from '@/lib/projects/icons';
 import { listProjects } from '@/lib/projects/core/client';
 
@@ -16,6 +19,7 @@ export default function ProjectsPage() {
     const [projects, setProjects] = useState<Project[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [hackathonsOnly, setHackathonsOnly] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedStatuses, setSelectedStatuses] = useState<Status[]>([]);
     const [isStatusFilterOpen, setIsStatusFilterOpen] = useState(false);
@@ -48,19 +52,15 @@ export default function ProjectsPage() {
         return () => document.removeEventListener('pointerdown', handlePointerDown);
     }, [isStatusFilterOpen]);
 
-    const filteredProjects = useMemo(() => {
-        return projects.filter((project) => {
-            const matchesSearch =
-                searchQuery === '' ||
-                project.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                project.description?.toLowerCase().includes(searchQuery.toLowerCase());
-
-            const projectStatus = inferStatus(project);
-            const matchesStatus = selectedStatuses.length === 0 || selectedStatuses.includes(projectStatus);
-
-            return matchesSearch && matchesStatus;
-        });
-    }, [projects, searchQuery, selectedStatuses]);
+    const groups = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+        return groupProjects(projects.filter(project => {
+            if (hackathonsOnly && project.project_type !== 'hackathon') return false;
+            if (selectedStatuses.length && !selectedStatuses.includes(inferStatus(project))) return false;
+            return projectHeading(project).toLowerCase().includes(query)
+                || project.description?.toLowerCase().includes(query);
+        }));
+    }, [projects, searchQuery, selectedStatuses, hackathonsOnly]);
 
     const statusCounts = useMemo(() => {
         const counts: Record<string, number> = { all: projects.length };
@@ -108,15 +108,19 @@ export default function ProjectsPage() {
             loadingMessage="Loading projects..."
             pageTitle="Projects"
             headerAction={
-                <Link href="/projects/new" className="shrink-0">
-                    <Button icon={<Plus size={18} />} className="h-10 px-4">
-                        New Project
-                    </Button>
+                <Link href="/projects/new" className="btn-primary shrink-0">
+                    <Plus aria-hidden size={18} /> Add project
                 </Link>
             }
         >
             <div>
-                <div className="mb-6 grid gap-3 sm:grid-cols-[minmax(0,1fr)_260px]">
+                <div className="mb-7 grid items-center gap-3 sm:grid-cols-[1fr_190px] lg:grid-cols-[auto_minmax(0,1fr)_190px]">
+                    <div role="group" aria-label="Project filter" className="flex gap-1 rounded-full border border-border-subtle bg-bg-subtle p-1 sm:col-span-2 sm:w-fit lg:col-span-1">
+                        <Button variant={hackathonsOnly ? 'ghost' : 'primary'} aria-pressed={!hackathonsOnly}
+                            className="flex-1 whitespace-nowrap" onClick={() => setHackathonsOnly(false)}>All projects</Button>
+                        <Button variant={hackathonsOnly ? 'primary' : 'ghost'} aria-pressed={hackathonsOnly}
+                            className="flex-1" onClick={() => setHackathonsOnly(true)}>Hackathons</Button>
+                    </div>
                     <div className="relative min-w-0">
                         <Search
                             size={18}
@@ -124,7 +128,8 @@ export default function ProjectsPage() {
                         />
                         <Input
                             type="text"
-                            placeholder="Search projects..."
+                            aria-label="Search projects"
+                            placeholder="Search projects or hackathons"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="input w-full pl-10 pr-10"
@@ -141,76 +146,43 @@ export default function ProjectsPage() {
                         )}
                     </div>
 
-                    <div ref={statusFilterRef} className="relative">
-                        <button
-                            type="button"
-                            onClick={() => setIsStatusFilterOpen((current) => !current)}
-                            aria-haspopup="listbox"
-                            aria-expanded={isStatusFilterOpen}
-                            className="input flex h-10 items-center justify-between gap-3 pr-10 text-left"
-                        >
-                            <span className="truncate">{statusFilterLabel}</span>
-                            <ChevronDown
-                                size={16}
-                                className={cn(
-                                    'pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-muted transition-transform',
-                                    isStatusFilterOpen && 'rotate-180'
-                                )}
-                            />
-                        </button>
-
+                    <div ref={statusFilterRef} className="relative" onKeyDown={e => {
+                        if (e.key === 'Escape') {
+                            setIsStatusFilterOpen(false);
+                            statusFilterRef.current?.querySelector('button')?.focus();
+                        }
+                    }}>
+                        <SelectTrigger open={isStatusFilterOpen} onClick={() => setIsStatusFilterOpen(!isStatusFilterOpen)}
+                            aria-haspopup="listbox" aria-expanded={isStatusFilterOpen}>
+                            {statusFilterLabel}
+                        </SelectTrigger>
                         {isStatusFilterOpen && (
-                            <div
-                                role="listbox"
-                                aria-multiselectable="true"
-                                className="absolute right-0 z-20 mt-2 w-full overflow-hidden rounded-md border border-border-default bg-bg-elevated py-1 text-sm shadow-subtle"
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedStatuses([])}
-                                    className={cn(
-                                        'flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-bg-subtle',
-                                        selectedStatuses.length === 0 ? 'text-text-primary' : 'text-text-secondary'
-                                    )}
-                                    role="option"
-                                    aria-selected={selectedStatuses.length === 0}
-                                >
-                                    <span>All statuses ({statusCounts.all || 0})</span>
-                                    {selectedStatuses.length === 0 && <Check size={14} className="text-accent-rose" />}
-                                </button>
-
-                                {(Object.keys(statusConfig) as Status[]).map((status) => {
-                                    const config = statusConfig[status];
-                                    const IconComponent = iconMap[config.icon];
-                                    const count = statusCounts[status] || 0;
-                                    const isSelected = selectedStatuses.includes(status);
-
+                            <SelectMenu role="listbox" aria-label="Status" aria-multiselectable="true"
+                                className="absolute right-0 mt-2 w-full">
+                                <SelectOptionButton role="option" selected={!selectedStatuses.length}
+                                    aria-selected={!selectedStatuses.length} onClick={() => setSelectedStatuses([])}>
+                                    All statuses ({statusCounts.all})
+                                </SelectOptionButton>
+                                {(Object.keys(statusConfig) as Status[]).map(status => {
+                                    const { label, icon } = statusConfig[status];
+                                    const Icon = iconMap[icon];
+                                    const selected = selectedStatuses.includes(status);
                                     return (
-                                        <button
-                                            key={status}
-                                            type="button"
-                                            onClick={() => toggleStatus(status)}
-                                            className={cn(
-                                                'flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-bg-subtle',
-                                                isSelected ? 'bg-bg-hover text-text-primary' : 'text-text-secondary'
-                                            )}
-                                            role="option"
-                                            aria-selected={isSelected}
-                                        >
-                                            <span className="flex min-w-0 items-center gap-2">
-                                                {IconComponent && <IconComponent size={14} className="shrink-0" />}
-                                                <span className="truncate">{config.label} ({count})</span>
+                                        <SelectOptionButton key={status} role="option" selected={selected}
+                                            aria-selected={selected} onClick={() => toggleStatus(status)}>
+                                            <span className="flex items-center gap-2">
+                                                {Icon && <Icon size={14} />}
+                                                {label} ({statusCounts[status] || 0})
                                             </span>
-                                            {isSelected && <Check size={14} className="shrink-0 text-accent-rose" />}
-                                        </button>
+                                        </SelectOptionButton>
                                     );
                                 })}
-                            </div>
+                            </SelectMenu>
                         )}
                     </div>
                 </div>
 
-                {filteredProjects.length === 0 ? (
+                {groups.length === 0 ? (
                     <div className="text-center py-12 text-text-muted">
                         {projects.length === 0 ? (
                             <>
@@ -223,6 +195,7 @@ export default function ProjectsPage() {
                                 <button
                                     onClick={() => {
                                         setSearchQuery('');
+                                        setHackathonsOnly(false);
                                         setSelectedStatuses([]);
                                     }}
                                     className="mt-2 text-accent-rose hover:underline"
@@ -233,9 +206,15 @@ export default function ProjectsPage() {
                         )}
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                        {filteredProjects.map((project) => (
-                            <ProjectCard key={project.id} project={project} />
+                    <div aria-label="Project timeline" role="region">
+                        {groups.map(([month, entries]) => (
+                            <section key={month} className="relative ml-2 border-l border-border-default pb-7 pl-6 last:pb-0 lg:grid lg:grid-cols-[9rem_minmax(0,1fr)] lg:gap-4">
+                                <span aria-hidden className="absolute -left-[7px] top-1.5 size-[13px] rounded-full border-[3px] border-bg-shell bg-action-primary ring-1 ring-border-default lg:top-7" />
+                                <h2 className="mb-3 font-heading font-bold lg:mt-6">{month}</h2>
+                                <div className="grid min-w-0 gap-3">
+                                    {entries.map(project => <ProjectCard key={project.id} project={project} />)}
+                                </div>
+                            </section>
                         ))}
                     </div>
                 )}

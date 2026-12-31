@@ -1,8 +1,9 @@
-import type { Priority } from '@/lib/types';
+import { normalizeDate } from '@/shared/date';
+import type { Priority, ProjectTimeline } from '@/lib/types';
 
 const PROJECT_PRIORITIES: readonly Priority[] = ['low', 'medium', 'high'];
 
-export interface ProjectCreateCommand {
+export interface ProjectCreateCommand extends ProjectTimeline {
     title: string;
     description: string | null;
     prd_content: string | null;
@@ -11,7 +12,7 @@ export interface ProjectCreateCommand {
     priority: Priority;
 }
 
-export interface ProjectUpdateCommand {
+export interface ProjectUpdateCommand extends Partial<ProjectTimeline> {
     title?: string;
     description?: string | null;
     prd_content?: string | null;
@@ -93,6 +94,33 @@ export function parseProjectLookupQuery(searchParams: URLSearchParams): ProjectV
     return { data: { id: parsedId.data } };
 }
 
+export function parseProjectTimeline(body: Record<string, unknown>): ProjectValidationResult<ProjectTimeline> {
+    const type = body.project_type;
+    if (type !== 'hackathon' && type !== 'personal' && type !== 'academic') {
+        return validationError('Choose a project type.', { project_type: 'Choose a project type.' });
+    }
+
+    const event = requiredText(body.hackathon_name);
+    if (type === 'hackathon' && !event) {
+        return validationError('Enter the hackathon name.', { hackathon_name: 'Enter the hackathon name.' });
+    }
+    const start = normalizeDate(body.start_date);
+    if (!start) return validationError('Choose a start date.', { start_date: 'Choose a start date.' });
+    const end = normalizeDate(body.end_date);
+    if (body.end_date != null && body.end_date !== '' && !end) {
+        return validationError('Invalid end date.', { end_date: 'Choose a valid end date.' });
+    }
+    if (end && end < start) {
+        const message = 'End date must be on or after the start date.';
+        return validationError(message, { end_date: message });
+    }
+
+    return { data: {
+        project_type: type, hackathon_name: type === 'hackathon' ? event : null,
+        start_date: start, end_date: end,
+    } };
+}
+
 export function parseCreateProject(body: unknown): ProjectValidationResult<ProjectCreateCommand> {
     if (!isRecord(body)) return validationError('Request body must be an object');
 
@@ -112,8 +140,11 @@ export function parseCreateProject(body: unknown): ProjectValidationResult<Proje
         }
     }
 
+    const timeline = parseProjectTimeline(body);
+    if ('error' in timeline) return timeline;
     return {
         data: {
+            ...timeline.data,
             title,
             description: nullableText(body.description) ?? null,
             prd_content: nullableText(body.prd_content) ?? null,
@@ -168,6 +199,12 @@ export function parseUpdateProject(body: unknown): ProjectUpdateValidationResult
     if ('error' in id) return id;
 
     const data: ProjectUpdateCommand = {};
+    // Timeline edits replace the group together. Status-only updates leave it intact.
+    if (['project_type', 'hackathon_name', 'start_date', 'end_date'].some(key => key in body)) {
+        const timeline = parseProjectTimeline(body);
+        if ('error' in timeline) return timeline;
+        Object.assign(data, timeline.data);
+    }
     if (body.title !== undefined) {
         const title = requiredText(body.title);
         if (!title) return validationError('Title is required', { title: 'Title is required' });

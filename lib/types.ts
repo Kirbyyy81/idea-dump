@@ -67,7 +67,20 @@ export type Status = 'ideation' | 'development' | 'deployed' | 'archived';
 
 export type Priority = 'low' | 'medium' | 'high';
 
+export type ProjectType = 'hackathon' | 'personal' | 'academic';
+
+export interface ProjectTimeline {
+    project_type: ProjectType;
+    hackathon_name: string | null;
+    start_date: string;
+    end_date: string | null;
+}
+
 export interface Project {
+    project_type: ProjectType | null;
+    hackathon_name: string | null;
+    start_date: string | null;
+    end_date: string | null;
     id: string;
     user_id: string;
     title: string;
@@ -122,7 +135,7 @@ export const priorityConfig: Record<Priority, { label: string; color: string; te
 };
 
 // Form types
-export interface CreateProjectInput {
+export interface CreateProjectInput extends ProjectTimeline {
     title: string;
     description?: string;
     prd_content?: string;

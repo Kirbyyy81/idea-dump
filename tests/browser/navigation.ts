@@ -22,4 +22,4 @@ const router = {
 export const useRouter = () => router;
 export const usePathname = () => window.location.pathname;
 export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribeQuery, () => window.location.search));
-export const useParams = () => ({ id: window.location.pathname.split('/').at(-1) });
+export const useParams = () => ({ id: window.location.pathname.replace(/\/edit$/, '').split('/').at(-1) });

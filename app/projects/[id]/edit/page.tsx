@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { AppShell } from '@/components/organisms/AppShell';
 import { ProjectForm } from '../../_components/ProjectForm';
-import { CreateProjectInput } from '@/lib/types';
+import type { CreateProjectInput, Project } from '@/lib/types';
 import { PageLoader } from '@/components/atoms/Loader';
 import { getProject, ProjectClientError, updateProject } from '@/lib/projects/core/client';
 
@@ -19,7 +19,7 @@ export default function EditProjectPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-    const [initialData, setInitialData] = useState<CreateProjectInput | undefined>(undefined);
+    const [initialData, setInitialData] = useState<Project>();
 
     // Fetch existing project
     useEffect(() => {
@@ -27,14 +27,7 @@ export default function EditProjectPage() {
             try {
                 const data = await getProject(projectId);
 
-                setInitialData({
-                    title: data.title,
-                    description: data.description || '',
-                    prd_content: data.prd_content || '',
-                    github_url: data.github_url || '',
-                    deploy_url: data.deploy_url || '',
-                    priority: data.priority || 'medium',
-                });
+                setInitialData(data);
             } catch (err) {
                 setError(err instanceof Error ? err.message : 'An error occurred');
             } finally {
