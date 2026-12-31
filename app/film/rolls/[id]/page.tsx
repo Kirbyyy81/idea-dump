@@ -101,7 +101,7 @@ function RollDetailContent() {
     const [openingStep, setOpeningStep] = useState<FilmRollStep>();
     const [isAdvancing, setIsAdvancing] = useState(false);
     const searchParams = useSearchParams();
-    const { showSuccess, showError: setAlertError } = useAlert();
+    const { showSuccess, showSuccessToast, showError: setAlertError } = useAlert();
     const [roll, setRoll] = useState<FilmRoll | null>(null);
     const [cameras, setCameras] = useState<FilmCamera[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -247,7 +247,7 @@ function RollDetailContent() {
         try {
             const updated = await updateFilmRoll({ id: roll.id, status: stageAction.target });
             setRoll((current) => current?.id === updated.id ? { ...current, status: updated.status } : current);
-            showSuccess(filmRollStatusConfig[updated.status].label, 'Stage updated');
+            showSuccessToast(`Stage updated to ${filmRollStatusConfig[updated.status].label}.`);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to change stage');
         } finally {

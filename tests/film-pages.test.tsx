@@ -6,7 +6,7 @@ import FilmJournalPage from '@/app/film/page';
 import FilmRollDetailPage from '@/app/film/rolls/[id]/page';
 
 const push = vi.fn();
-const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
+const alerts = { showSuccess: vi.fn(), showSuccessToast: vi.fn(), showError: vi.fn() };
 const params = new URLSearchParams();
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ push }),
@@ -43,7 +43,10 @@ beforeEach(() => {
         return requests(path, init);
     });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 function choose(name: string, option: string) {
     fireEvent.click(screen.getByRole('combobox', { name }));
@@ -123,6 +126,22 @@ describe('film registration', () => {
 });
 
 describe('mixed film shelf', () => {
+    it('starts disposables below the rolls even when all items could fit on one row', async () => {
+        requests.mockReturnValue(data([
+            camera, film, { ...camera, id: 'three' }, { ...film, id: 'four' },
+        ]));
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockReturnValue(new DOMRect(0, 0, 1200, 500));
+        render(<FilmJournalPage />);
+        const library = await screen.findByRole('region', { name: 'Roll Library' });
+        const rows = Array.from(library.querySelectorAll<HTMLElement>('[data-film-row]'));
+        expect(rows.map(row => within(row).getAllByRole('link', { name: /^Open / })
+            .map(link => link.getAttribute('href')))).toEqual([
+            ['/film/rolls/two', '/film/rolls/four'],
+            ['/film/rolls/one', '/film/rolls/three'],
+        ]);
+    });
+
     it('clears the reusable camera filter and keeps disposable models out of the camera collection', async () => {
         requests.mockReturnValue(data([film, camera, {
             ...camera, id: 'custom', brand: 'Custom', film_name: 'Pocket', exposures: null, has_flash: null,
@@ -133,7 +152,8 @@ describe('mixed film shelf', () => {
         const label = shelf.getByAltText('Kodak Gold 200 label');
         expect(label.getAttribute('src')).toBe('/film-labels/kodak-gold-200-v2.webp');
         expect(Number.parseFloat(label.style.width)).toBeGreaterThan(100);
-        expect(shelf.getByText(/0 \/ 27 frames/)).toBeTruthy();
+        const disposables = shelf.getAllByRole('link', { name: /disposable camera$/ });
+        expect(disposables.map(link => link.textContent)).toEqual(['', '']);
         expect(shelf.getByRole('link', { name: /Open Custom Pocket/ }).querySelector('img')).toBeNull();
         expect(within(screen.getByRole('region', { name: 'Camera Collection' })).queryByText(/FunSaver/)).toBeNull();
         fireEvent.click(screen.getByText('All cameras'));
@@ -166,11 +186,15 @@ describe('film detail actions', () => {
         const saved = JSON.parse(String(requests.mock.calls[1][1]?.body));
         expect(saved).toMatchObject({ frames_taken: 39, exposures: 39, camera_id: null });
         expect(saved).not.toHaveProperty('status');
+        alerts.showSuccess.mockClear();
         fireEvent.click(screen.getByText('Start shooting'));
         await screen.findByText('Finish shooting');
+        expect(alerts.showSuccessToast).toHaveBeenCalledWith('Stage updated to Shooting.');
         expect(JSON.parse(String(requests.mock.calls.at(-1)?.[1]?.body))).toEqual({ id: 'one', status: 'SHOOTING' });
         fireEvent.click(screen.getByText('Finish shooting'));
         await screen.findByText('Send to lab');
+        expect(alerts.showSuccessToast).toHaveBeenLastCalledWith('Stage updated to Finished.');
+        expect(alerts.showSuccess).not.toHaveBeenCalled();
         expect(screen.getByDisplayValue('FunSaver')).toBeTruthy();
     });
 
@@ -181,6 +205,7 @@ describe('film detail actions', () => {
         render(<FilmRollDetailPage />);
         fireEvent.click(await screen.findByText('Send to lab'));
         await screen.findByText('Refresh this page');
+        expect(alerts.showSuccessToast).not.toHaveBeenCalled();
         expect(screen.getByText('Send to lab')).toBeTruthy();
         expect(screen.getByDisplayValue('Gold 200')).toBeTruthy();
     });
