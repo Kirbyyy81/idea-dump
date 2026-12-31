@@ -43,7 +43,10 @@ beforeEach(() => {
         return requests(path, init);
     });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 function choose(name: string, option: string) {
     fireEvent.click(screen.getByRole('combobox', { name }));
@@ -123,6 +126,22 @@ describe('film registration', () => {
 });
 
 describe('mixed film shelf', () => {
+    it('starts disposables below the rolls even when all items could fit on one row', async () => {
+        requests.mockReturnValue(data([
+            camera, film, { ...camera, id: 'three' }, { ...film, id: 'four' },
+        ]));
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockReturnValue(new DOMRect(0, 0, 1200, 500));
+        render(<FilmJournalPage />);
+        const library = await screen.findByRole('region', { name: 'Roll Library' });
+        const rows = Array.from(library.querySelectorAll<HTMLElement>('[data-film-row]'));
+        expect(rows.map(row => within(row).getAllByRole('link', { name: /^Open / })
+            .map(link => link.getAttribute('href')))).toEqual([
+            ['/film/rolls/two', '/film/rolls/four'],
+            ['/film/rolls/one', '/film/rolls/three'],
+        ]);
+    });
+
     it('clears the reusable camera filter and keeps disposable models out of the camera collection', async () => {
         requests.mockReturnValue(data([film, camera, {
             ...camera, id: 'custom', brand: 'Custom', film_name: 'Pocket', exposures: null, has_flash: null,

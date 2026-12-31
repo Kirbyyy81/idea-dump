@@ -81,23 +81,25 @@ export function FilmShelf({ rolls }: { rolls: FilmRoll[] }) {
     const scale = width ? Math.min(1, availableWidth / FILM_ROLL_EXPANDED_WIDTH) : 1;
     const expansionSpace = (FILM_ROLL_EXPANDED_WIDTH - FILM_ROLL_WIDTH) * scale;
     const rows: { roll: FilmRoll; index: number }[][] = [];
-    let occupied = 0;
-    let reserve = 0;
-    for (const [index, roll] of rolls.entries()) {
-        const disposable = roll.product_type === 'DISPOSABLE';
-        const itemWidth = (disposable ? CAMERA_WIDTH : FILM_ROLL_WIDTH) * scale;
-        const expansion = disposable ? 0 : expansionSpace;
-        // Reserve room for only one open canister so hovering never moves an item to another row.
-        if (!rows.length || occupied + GAP + itemWidth + Math.max(reserve, expansion) > availableWidth) {
-            rows.push([]);
-            occupied = 0;
-            reserve = 0;
+    let remaining = 0;
+
+    function addRows(items: FilmRoll[], itemWidth: number, reserve: number) {
+        for (const [index, roll] of items.entries()) {
+            if (index === 0 || remaining < itemWidth + GAP) {
+                rows.push([]);
+                remaining = availableWidth - reserve;
+            } else {
+                remaining -= GAP;
+            }
+            rows[rows.length - 1].push({ roll, index });
+            remaining -= itemWidth;
         }
-        rows[rows.length - 1].push({ roll, index });
-        occupied += (occupied ? GAP : 0) + itemWidth;
-        reserve = Math.max(reserve, expansion);
     }
-    const addFits = occupied + GAP + reserve + ADD_ROLL_WIDTH <= availableWidth;
+
+    // Each group starts a new row. Only film rolls need room for an expanded canister.
+    addRows(rolls.filter(roll => roll.product_type !== 'DISPOSABLE'), FILM_ROLL_WIDTH * scale, expansionSpace);
+    addRows(rolls.filter(roll => roll.product_type === 'DISPOSABLE'), CAMERA_WIDTH * scale, 0);
+    const addFits = remaining >= GAP + ADD_ROLL_WIDTH;
 
     return (
         <div className="bg-surface-film-shelf px-3 py-4 sm:px-5">
