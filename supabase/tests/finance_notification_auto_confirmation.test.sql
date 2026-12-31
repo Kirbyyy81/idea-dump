@@ -139,6 +139,46 @@ begin
  exception when raise_exception then if sqlerrm<>'device_revoked' then raise; end if; end;
 end $$;
 reset role;
+insert into public.dim_finance_categories(id,user_id,name) values
+ ('61000000-0000-4000-8000-000000000081','61000000-0000-4000-8000-000000000001','Test credits'),
+ ('61000000-0000-4000-8000-000000000082','61000000-0000-4000-8000-000000000002','Other owner');
+set local role service_role;
+do $$
+declare
+ u uuid:='61000000-0000-4000-8000-000000000001';
+ s uuid:='61000000-0000-4000-8000-000000000011';
+ d jsonb:='{"version":1,"parts":["Credit of ",{"kind":"amount","field":"amount"}],"direction":"income","fixed_merchant":"Wallet credit","category_id":"61000000-0000-4000-8000-000000000081"}';
+ rule public.finance_notification_patterns;
+ p jsonb; r jsonb; trace jsonb;
+begin
+ begin
+  perform public.finance_create_notification_pattern_v1(u,s,'*','Other category',d||'{"category_id":"61000000-0000-4000-8000-000000000082"}',true);
+  raise exception 'accepted another owner category';
+ exception when invalid_parameter_value then null; end;
+ begin
+  perform public.finance_create_notification_pattern_v1(u,'61000000-0000-4000-8000-000000000012','*','Other source',d,true);
+  raise exception 'accepted another owner source';
+ exception when no_data_found then null; end;
+ perform pg_temp.check_auto(not finance_private.notification_definition_valid(d||'{"match":"contains"}'),'fixed merchant requires full body');
+ rule:=public.finance_create_notification_pattern_v1(u,s,'my.rytbank.app','Credit',d,true);
+ perform pg_temp.check_auto((public.finance_create_notification_pattern_v1(u,s,'my.rytbank.app','Credit',d,true)).id=rule.id,'idempotent create');
+ perform pg_temp.check_auto(exists(select 1 from public.finance_notification_patterns_for_user_v3(u,s)
+   where id=rule.id and definition=d and origin='override'),'saved pattern visible');
+ trace:=jsonb_build_object('pattern_id',rule.id,'revision',rule.revision,'learned',false);
+ p:=pg_temp.auto_payload(0.02)||jsonb_build_object('direction','income','merchant','Wallet credit',
+   'category_id',d->>'category_id','category_assignment',jsonb_build_object('origin','manual'));
+ p:=jsonb_set(p,'{notification_extraction,fields}',jsonb_build_object('merchant',trace,'category_id',trace,'direction',trace,'amount',trace));
+ r:=pg_temp.auto_accept(601,p);
+ perform pg_temp.check_auto(r->>'status'='completed' and exists(select 1 from public.finance_transactions
+   where intake_item_id=(r->>'intake_item_id')::uuid and merchant='Wallet credit' and direction='income'
+   and amount=0.02 and category_id::text=d->>'category_id'),'fixed merchant and category auto-added');
+ rule:=public.finance_save_notification_pattern_v1(u,s,rule.id,rule.revision,'Credit',d-'category_id'-'fixed_merchant',true);
+ perform pg_temp.check_auto(rule.revision=2 and not rule.definition ? 'fixed_merchant','clear fixed values');
+ r:=pg_temp.auto_accept(602,p||'{"amount":1.88}');
+ perform pg_temp.check_auto(r->>'status'='review','stale merchant revision prevents automatic confirmation');
+end $$;
+reset role;
+select pg_temp.check_auto(not has_function_privilege('authenticated','public.finance_create_notification_pattern_v1(uuid,uuid,text,text,jsonb,boolean)','EXECUTE'),'pattern creation is server only');
 select pg_temp.check_auto(not has_function_privilege('authenticated','public.finance_accept_notification_v2(uuid,uuid,jsonb,text,jsonb)','EXECUTE'),'intake is server only');
 select pg_temp.check_auto(not has_function_privilege('anon','public.finance_retry_notification_v1(uuid,uuid,text,jsonb)','EXECUTE'),'retry is server only');
 rollback;

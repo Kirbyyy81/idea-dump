@@ -1241,6 +1241,8 @@ See [`ARCHITECTURE_CLEAN_CODE_REVIEW.md`](./ARCHITECTURE_CLEAN_CODE_REVIEW.md) f
 
 Manual notification confirmation saves reusable definitions directly into `finance_notification_patterns` in the same transaction as confirmation and raw-text deletion. The separate `finance_notification_learning_reviews` audit table and its writer were removed. Existing patterns, supporting transactions, disabled overrides, source/package ownership and evidence invalidation remain. The existing confirmation RPC signature is preserved for deployed clients.
 
+Owners can also create extraction rules directly through `finance_create_notification_pattern_v1`. A whole-body pattern with an amount can specify `fixed_merchant` and an optional owned, active `category_id`. Only manual overrides can supply these values. Notification learning never generates them. The extraction trace records the rule revision for the locked confirmation check. See [notification configuration](ANDROID_COMPANION.md).
+
 ## Transaction tags
 
 Transactions retain one category and may have up to 50 optional tags. Use categories for spending types and tags for trips/events. Finance settings includes a Tags library with create, rename, archive and restore actions. Names are trimmed, limited to 120 characters and unique per owner without case sensitivity. Archived tags retain historical assignments and remain filterable; they cannot be newly assigned until restored.

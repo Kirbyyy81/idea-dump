@@ -28,7 +28,7 @@ export function NotificationPatternList({ patterns, disabled, onEdit, onToggle }
             pattern,
             originLabel: originLabels[pattern.origin ?? 'starter'],
             format: (ignoresNotification ? 'Starts with: ' : '') + notificationFormatText(pattern.definition),
-            actionLabel: ignoresNotification ? 'Ignore notification' : 'Extract fields',
+            actionLabel: ignoresNotification ? 'Ignore notification' : pattern.definition.fixed_merchant || 'Extract fields',
             directionLabel: ignoresNotification ? 'Not applicable' : direction ? <span className="capitalize">{direction}</span> : 'Not specified',
         };
     });
@@ -97,7 +97,7 @@ export function NotificationPatternList({ patterns, disabled, onEdit, onToggle }
                                     {evidenceWarning(pattern)}
                                 </th>
                                 <td className={`px-3 py-3 ${formatClass}`}>{format}</td>
-                                <td className="px-3 py-3 text-text-secondary">{actionLabel}</td>
+                                <td className="px-3 py-3 text-text-secondary [overflow-wrap:anywhere]">{actionLabel}</td>
                                 <td className="px-3 py-3 text-text-secondary">{directionLabel}</td>
                                 <td className="px-3 py-3">{statusToggle(pattern, true)}</td>
                             </tr>

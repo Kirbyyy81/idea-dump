@@ -41,11 +41,16 @@ export async function PUT(request: NextRequest) {
     if ('response' in session) return session.response;
     const body = await readFinanceJsonObject(request);
     if (body?.kind==='extract') {
-        if(typeof body.id!=='string'||!isFinanceUuid(body.id)||typeof body.source_id!=='string'||!isFinanceUuid(body.source_id)
-            ||!Number.isSafeInteger(body.revision)||Number(body.revision)<1||typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>100
+        const identity = body.id === null && body.revision === null && typeof body.source_package === 'string'
+            && body.source_package.length <= 255 && (body.source_package === '*' || /^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/.test(body.source_package))
+            ? {id:null,revision:null,source_package:body.source_package}
+            : isFinanceUuid(body.id) && Number.isSafeInteger(body.revision) && Number(body.revision)>0
+                ? {id:body.id,revision:Number(body.revision)} : null;
+        if(!identity||!isFinanceUuid(body.source_id)
+            ||typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>100
             ||typeof body.is_active!=='boolean'||!validNotificationDefinition(body.definition)||body.definition.action) return jsonError('Check the notification format',422);
         try {
-            await saveNotificationPattern(session.user.id,{id:body.id,source_id:body.source_id,revision:Number(body.revision),
+            await saveNotificationPattern(session.user.id,{...identity,source_id:body.source_id,
                 name:body.name.trim(),definition:body.definition,is_active:body.is_active});
             return NextResponse.json({success:true});
         } catch(error){return failure(error);}
