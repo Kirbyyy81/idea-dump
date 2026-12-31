@@ -10,7 +10,7 @@ IdeaDump is a private workspace for the projects you build and the things you ke
 
 | Area | What you can do |
 | --- | --- |
-| 🎟️ Projects and tickets | Keep a project's requirements, notes, repository, and deployment link together. Open tickets against it and track their priority and status. |
+| 🎟️ Projects and tickets | Browse hackathons, personal projects and academic work by start month. Filter by hackathon, search by event or project name, and open a project for notes and tickets. |
 | 🗓️ Weekly Logs and API Tools | Record work and lessons learned, filter entries by date or author type, and export a week to Markdown. Generate revocable API keys for external tools that submit projects or work logs. |
 | 💰 [Finance](document/FINANCE_MODULE.md) | Record a payment manually or extract it from a screenshot. Review uncertain matches and duplicates, split an expense across categories, and see how spending compares with your budgets. |
 | 📦 [Inventory](document/INVENTORY_MODULE.md) | Receive purchases, see what's unopened or in use, and compare unit prices across pack sizes. Link an inventory purchase to an existing Finance expense. |

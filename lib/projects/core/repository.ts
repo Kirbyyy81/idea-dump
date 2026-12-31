@@ -10,6 +10,10 @@ export const PROJECT_COLUMNS = [
     'id',
     'user_id',
     'title',
+    'project_type',
+    'hackathon_name',
+    'start_date',
+    'end_date',
     'description',
     'prd_content',
     'github_url',
@@ -53,6 +57,10 @@ export async function createOwnedProject(userId: string, input: ProjectCreateCom
         .insert({
             user_id: userId,
             title: input.title,
+            project_type: input.project_type,
+            hackathon_name: input.hackathon_name,
+            start_date: input.start_date,
+            end_date: input.end_date,
             description: input.description ?? null,
             prd_content: input.prd_content ?? null,
             github_url: input.github_url ?? null,
@@ -94,6 +102,12 @@ export async function updateOwnedProject(
     input: ProjectUpdateCommand
 ): Promise<Project | null> {
     const updates = {
+        ...(input.project_type !== undefined ? {
+            project_type: input.project_type,
+            hackathon_name: input.hackathon_name,
+            start_date: input.start_date,
+            end_date: input.end_date,
+        } : {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.prd_content !== undefined ? { prd_content: input.prd_content } : {}),

@@ -21,8 +21,8 @@ export default function NewProjectPage() {
         setFieldErrors({});
 
         try {
-            const project = await createProject(data);
-            router.push(`/projects/${project.id}`);
+            await createProject(data);
+            router.push('/projects');
         } catch (err) {
             if (err instanceof ProjectClientError) {
                 setFieldErrors(err.fieldErrors ?? {});

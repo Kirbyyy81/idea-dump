@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FieldShell } from '@/components/atoms/FieldShell';
 
@@ -14,6 +14,8 @@ interface DatePickerProps {
     label?: ReactNode;
     required?: boolean;
     clearable?: boolean;
+    yearNavigation?: boolean;
+    initialMonth?: string;
     max?: string;
     today?: string;
     'data-finance-field'?: string;
@@ -65,6 +67,8 @@ export function DatePicker({
     label,
     required,
     clearable = false,
+    yearNavigation = false,
+    initialMonth,
     max,
     today: todayInput = getTodayInputDate(),
     'data-finance-field': financeField,
@@ -92,9 +96,9 @@ export function DatePicker({
     };
 
     useEffect(() => {
-        const nextSelectedDate = parseInputDate(value);
+        const nextSelectedDate = parseInputDate(value || initialMonth || '');
         if (nextSelectedDate) setViewDate(nextSelectedDate);
-    }, [value]);
+    }, [value, initialMonth]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -260,14 +264,24 @@ export function DatePicker({
                     }}
                     className="fixed z-50 rounded-lg border border-border-default bg-bg-elevated p-2 text-xs shadow-subtle"
                 >
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="mb-2 flex items-center justify-between gap-1">
+                        {yearNavigation && (
+                            <button type="button" className="btn-ghost h-8 min-h-8 px-1" onClick={() => changeMonth(-12)} aria-label="Previous year">
+                                <ChevronsLeft size={16} />
+                            </button>
+                        )}
                         <button type="button" className="btn-ghost h-7 min-h-7 px-2" onClick={() => changeMonth(-1)} aria-label="Previous month">
                             <ChevronLeft size={14} />
                         </button>
-                        <p className="font-semibold text-text-primary">{monthLabel}</p>
+                        <p aria-live="polite" className="font-semibold text-text-primary">{monthLabel}</p>
                         <button type="button" className="btn-ghost h-7 min-h-7 px-2" onClick={() => changeMonth(1)} aria-label="Next month">
                             <ChevronRight size={14} />
                         </button>
+                        {yearNavigation && (
+                            <button type="button" className="btn-ghost h-8 min-h-8 px-1" onClick={() => changeMonth(12)} aria-label="Next year">
+                                <ChevronsRight size={16} />
+                            </button>
+                        )}
                     </div>
 
                     <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-text-muted">

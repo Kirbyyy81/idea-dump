@@ -1,3 +1,6 @@
+import ProjectsPage from '@/app/projects/page';
+import NewProjectPage from '@/app/projects/new/page';
+import EditProjectPage from '@/app/projects/[id]/edit/page';
 import LogsPage from '@/app/logs/page';
 import { TransferRulesPanel } from '@/app/finance/settings/_components/TransferRulesPanel';
 import { FinanceTransactionsClient } from '@/app/finance/transactions/_components/FinanceTransactionsClient';
@@ -35,7 +38,10 @@ const olderDayTransaction = { ...dashboardFixture.recent_transactions[0], id: 'o
 const sourceBalances = (window as unknown as { sourceBalances?: FinanceSourceBalance[] }).sourceBalances;
 const dashboardSummary = dashboardDate ? { ...dashboardFixture, recent_transactions: [...dashboardFixture.recent_transactions, olderDayTransaction].filter((item) => item.transaction_date === dashboardDate) } : dashboardFixture;
 createRoot(document.getElementById('root')!).render(<FinanceReferenceDataProvider>
-    {window.location.pathname === '/logs'
+    {window.location.pathname === '/projects' ? <ProjectsPage />
+        : window.location.pathname === '/projects/new' ? <NewProjectPage />
+        : /^\/projects\/[^/]+\/edit$/.test(window.location.pathname) ? <EditProjectPage />
+        : window.location.pathname === '/logs'
         ? <AlertProvider><AlertDialog /><LogsPage /></AlertProvider>
         : window.location.pathname === '/finance'
         ? <FinanceDashboardClient month={dashboardMonth} today={budgetMonthsEnabled ? '2026-10-02' : '2026-09-22'} selectedDate={dashboardDate}
